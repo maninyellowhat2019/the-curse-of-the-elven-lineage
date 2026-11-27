@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface: #0a0c11;
+  --color-panel: #10131a;
+  --color-panel-2: #151923;
+  --color-line: #232936;
+  --color-accent: #e0a84e;
+  --color-accent-soft: #2a2113;
+  --font-sans: "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  min-height: 100dvh;
+  background-color: var(--color-surface);
+  background-image: radial-gradient(60rem 30rem at 50% -10%, rgba(224, 168, 78, 0.08), transparent 70%);
+  color: #e6e8ee;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: rgba(224, 168, 78, 0.3);
+}
