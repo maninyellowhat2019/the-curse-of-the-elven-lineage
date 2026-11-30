@@ -57,6 +57,14 @@ DIRECT_URL="postgresql://postgres:postgres@localhost:5432/dnd"
 | `npm run db:push` | синхронизировать схему без миграций (только для разработки) |
 | `npm run db:studio` | Drizzle Studio |
 
+### Диагностика
+
+```bash
+node scripts/check-db.mjs            # проверка подключения из .env
+node scripts/check-db.mjs "<url>"    # проверка конкретной строки подключения
+node scripts/db-info.mjs             # список таблиц и количество строк
+```
+
 ## Роли
 
 - **Первый зарегистрированный пользователь становится мастером (`DM`)**, все следующие — игроками (`PLAYER`).
