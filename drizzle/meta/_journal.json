@@ -8,6 +8,13 @@
       "when": 1795801998720,
       "tag": "0000_happy_jocasta",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796025579608,
+      "tag": "0001_chunky_energizer",
+      "breakpoints": true
     }
   ]
 }

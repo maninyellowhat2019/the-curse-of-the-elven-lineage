@@ -20,7 +20,7 @@ export const SECTIONS: Section[] = [
     description: "Личные персонажи игроков и общие NPC кампании",
     icon: User,
     inMobileNav: true,
-    status: "soon",
+    status: "ready",
   },
   {
     href: "/items",

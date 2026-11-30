@@ -55,7 +55,7 @@ export default async function DashboardPage() {
       </section>
 
       <section className="rounded-2xl border border-line bg-panel p-4 text-sm text-zinc-400">
-        Этап 0 готов: аккаунты, вход и каркас разделов. Наполнение разделов — следующими шагами.
+        Этап 1 готов: раздел «Персонажи» — листы PC и NPC с автоматическим расчётом характеристик. Остальные разделы — следующими шагами.
       </section>
     </div>
   );

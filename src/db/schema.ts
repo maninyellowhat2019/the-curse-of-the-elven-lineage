@@ -1,4 +1,23 @@
-import { index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type {
+  Abilities,
+  AbilityKey,
+  Attack,
+  Coins,
+  EntityKind,
+  SkillRanks,
+  Spell,
+} from "../lib/dnd";
 
 /** Роль участника кампании. Мастер видит и редактирует всё, игрок — только публичное. */
 export type Role = "PLAYER" | "DM";
@@ -47,6 +66,71 @@ export const sessions = pgTable(
   (table) => [index("sessions_user_id_idx").on(table.userId)],
 );
 
+export const characters = pgTable(
+  "characters",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<EntityKind>().notNull().default("PC"),
+    /** Скрыт от всех, кроме владельца. */
+    isHidden: boolean("is_hidden").notNull().default(false),
+
+    name: text("name").notNull(),
+    playerName: text("player_name").notNull().default(""),
+    age: text("age").notNull().default(""),
+    race: text("race").notNull().default(""),
+    charClass: text("char_class").notNull().default(""),
+    subclass: text("subclass").notNull().default(""),
+    level: integer("level").notNull().default(1),
+    background: text("background").notNull().default(""),
+    alignment: text("alignment").notNull().default(""),
+    experience: integer("experience").notNull().default(0),
+    portraitUrl: text("portrait_url").notNull().default(""),
+    bio: text("bio").notNull().default(""),
+
+    abilities: jsonb("abilities").$type<Abilities>().notNull(),
+    saveProfs: jsonb("save_profs").$type<AbilityKey[]>().notNull(),
+    skillProfs: jsonb("skill_profs").$type<SkillRanks>().notNull(),
+
+    hpMax: integer("hp_max").notNull().default(0),
+    hpCurrent: integer("hp_current").notNull().default(0),
+    hpTemp: integer("hp_temp").notNull().default(0),
+    hitDice: text("hit_dice").notNull().default(""),
+    ac: integer("ac").notNull().default(10),
+    speed: integer("speed").notNull().default(30),
+    darkvision: integer("darkvision").notNull().default(0),
+    inspiration: boolean("inspiration").notNull().default(false),
+    exhaustion: integer("exhaustion").notNull().default(0),
+    conditions: jsonb("conditions").$type<string[]>().notNull(),
+
+    spellAbility: text("spell_ability").$type<AbilityKey | "none">().notNull().default("none"),
+    attacks: jsonb("attacks").$type<Attack[]>().notNull(),
+    spells: jsonb("spells").$type<Spell[]>().notNull(),
+    spellSlots: jsonb("spell_slots").$type<Record<string, number>>().notNull(),
+    coins: jsonb("coins").$type<Coins>().notNull(),
+
+    features: text("features").notNull().default(""),
+    traits: text("traits").notNull().default(""),
+    equipment: text("equipment").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    backstory: text("backstory").notNull().default(""),
+    appearance: text("appearance").notNull().default(""),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("characters_campaign_idx").on(table.campaignId),
+    index("characters_owner_idx").on(table.ownerId),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Campaign = typeof campaigns.$inferSelect;
 export type Membership = typeof memberships.$inferSelect;
+export type Character = typeof characters.$inferSelect;

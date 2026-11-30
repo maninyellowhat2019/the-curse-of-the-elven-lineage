@@ -1,0 +1,345 @@
+import {
+  ABILITY_KEYS,
+  DEFAULT_ABILITIES,
+  EMPTY_COINS,
+  SKILLS,
+  SPELL_LEVELS,
+  type Abilities,
+  type AbilityKey,
+  type Attack,
+  type Coins,
+  type EntityKind,
+  type SkillRank,
+  type SkillRanks,
+  type Spell,
+} from "./dnd";
+
+export type CharacterInput = {
+  kind: EntityKind;
+  isHidden: boolean;
+  name: string;
+  playerName: string;
+  age: string;
+  race: string;
+  charClass: string;
+  subclass: string;
+  level: number;
+  background: string;
+  alignment: string;
+  experience: number;
+  portraitUrl: string;
+  bio: string;
+  abilities: Abilities;
+  saveProfs: AbilityKey[];
+  skillProfs: SkillRanks;
+  hpMax: number;
+  hpCurrent: number;
+  hpTemp: number;
+  hitDice: string;
+  ac: number;
+  speed: number;
+  darkvision: number;
+  inspiration: boolean;
+  exhaustion: number;
+  conditions: string[];
+  spellAbility: AbilityKey | "none";
+  attacks: Attack[];
+  spells: Spell[];
+  spellSlots: Record<string, number>;
+  coins: Coins;
+  features: string;
+  traits: string;
+  equipment: string;
+  notes: string;
+  backstory: string;
+  appearance: string;
+};
+
+export const MAX_PC_PER_PLAYER = 5;
+export const MAX_PORTRAIT_LENGTH = 900_000;
+
+const TEXT_LIMIT = 20_000;
+const SHORT_LIMIT = 120;
+const NAME_LIMIT = 80;
+
+type ParseResult =
+  | { ok: true; value: CharacterInput }
+  | { ok: false; error: string };
+
+function asString(value: unknown, max = SHORT_LIMIT): string {
+  return typeof value === "string" ? value.slice(0, max) : "";
+}
+
+function asInt(value: unknown, fallback: number, min: number, max: number): number {
+  const parsed = typeof value === "number" ? value : Number.parseInt(String(value ?? ""), 10);
+
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+
+  return Math.min(max, Math.max(min, Math.trunc(parsed)));
+}
+
+export function emptyCharacterInput(kind: EntityKind = "PC"): CharacterInput {
+  return {
+    kind,
+    isHidden: false,
+    name: "",
+    playerName: "",
+    age: "",
+    race: "",
+    charClass: "",
+    subclass: "",
+    level: 1,
+    background: "",
+    alignment: "",
+    experience: 0,
+    portraitUrl: "",
+    bio: "",
+    abilities: { ...DEFAULT_ABILITIES },
+    saveProfs: [],
+    skillProfs: {},
+    hpMax: 0,
+    hpCurrent: 0,
+    hpTemp: 0,
+    hitDice: "",
+    ac: 10,
+    speed: 30,
+    darkvision: 0,
+    inspiration: false,
+    exhaustion: 0,
+    conditions: [],
+    spellAbility: "none",
+    attacks: [],
+    spells: [],
+    spellSlots: {},
+    coins: { ...EMPTY_COINS },
+    features: "",
+    traits: "",
+    equipment: "",
+    notes: "",
+    backstory: "",
+    appearance: "",
+  };
+}
+
+export function parseCharacterInput(raw: unknown): ParseResult {
+  if (!raw || typeof raw !== "object") {
+    return { ok: false, error: "Некорректные данные персонажа." };
+  }
+
+  const source = raw as Record<string, unknown>;
+  const name = asString(source.name, NAME_LIMIT).trim();
+
+  if (!name) {
+    return { ok: false, error: "Укажите имя персонажа." };
+  }
+
+  const abilitiesSource = (source.abilities ?? {}) as Record<string, unknown>;
+  const abilities = { ...DEFAULT_ABILITIES };
+
+  for (const key of ABILITY_KEYS) {
+    abilities[key] = asInt(abilitiesSource[key], 10, 1, 30);
+  }
+
+  const saveProfs = Array.isArray(source.saveProfs)
+    ? [...new Set(source.saveProfs.filter((key): key is AbilityKey => ABILITY_KEYS.includes(key as AbilityKey)))]
+    : [];
+
+  const skillsSource = (source.skillProfs ?? {}) as Record<string, unknown>;
+  const skillProfs: SkillRanks = {};
+
+  for (const skill of SKILLS) {
+    const rank = asInt(skillsSource[skill.key], 0, 0, 2) as SkillRank;
+
+    if (rank > 0) {
+      skillProfs[skill.key] = rank;
+    }
+  }
+
+  const attacks: Attack[] = Array.isArray(source.attacks)
+    ? source.attacks.slice(0, 50).map((entry) => {
+        const item = (entry ?? {}) as Record<string, unknown>;
+
+        return {
+          name: asString(item.name, NAME_LIMIT),
+          bonus: asString(item.bonus, 20),
+          damage: asString(item.damage, 80),
+          notes: asString(item.notes, 300),
+        };
+      })
+    : [];
+
+  const spells: Spell[] = Array.isArray(source.spells)
+    ? source.spells.slice(0, 200).map((entry) => {
+        const item = (entry ?? {}) as Record<string, unknown>;
+
+        return {
+          name: asString(item.name, NAME_LIMIT),
+          level: asInt(item.level, 0, 0, 9),
+          school: asString(item.school, 40),
+          castingTime: asString(item.castingTime, 40),
+          range: asString(item.range, 40),
+          components: asString(item.components, 40),
+          duration: asString(item.duration, 60),
+          description: asString(item.description, 4000),
+        };
+      })
+    : [];
+
+  const slotsSource = (source.spellSlots ?? {}) as Record<string, unknown>;
+  const spellSlots: Record<string, number> = {};
+
+  for (const level of SPELL_LEVELS) {
+    if (level === 0) {
+      continue;
+    }
+
+    spellSlots[String(level)] = asInt(slotsSource[String(level)], 0, 0, 20);
+  }
+
+  const coinsSource = (source.coins ?? {}) as Record<string, unknown>;
+  const coins: Coins = {
+    cp: asInt(coinsSource.cp, 0, 0, 9_999_999),
+    sp: asInt(coinsSource.sp, 0, 0, 9_999_999),
+    ep: asInt(coinsSource.ep, 0, 0, 9_999_999),
+    gp: asInt(coinsSource.gp, 0, 0, 9_999_999),
+    pp: asInt(coinsSource.pp, 0, 0, 9_999_999),
+  };
+
+  const portraitUrl = asString(source.portraitUrl, MAX_PORTRAIT_LENGTH);
+
+  return {
+    ok: true,
+    value: {
+      kind: source.kind === "NPC" ? "NPC" : "PC",
+      isHidden: source.isHidden === true,
+      name,
+      playerName: asString(source.playerName, NAME_LIMIT),
+      age: asString(source.age, 40),
+      race: asString(source.race, 60),
+      charClass: asString(source.charClass, 60),
+      subclass: asString(source.subclass, 60),
+      level: asInt(source.level, 1, 1, 20),
+      background: asString(source.background, 80),
+      alignment: asString(source.alignment, 60),
+      experience: asInt(source.experience, 0, 0, 999_999),
+      portraitUrl: portraitUrl.startsWith("data:image/") ? portraitUrl : "",
+      bio: asString(source.bio, TEXT_LIMIT),
+      abilities,
+      saveProfs,
+      skillProfs,
+      hpMax: asInt(source.hpMax, 0, 0, 9999),
+      hpCurrent: asInt(source.hpCurrent, 0, 0, 9999),
+      hpTemp: asInt(source.hpTemp, 0, 0, 9999),
+      hitDice: asString(source.hitDice, 20),
+      ac: asInt(source.ac, 10, 0, 99),
+      speed: asInt(source.speed, 30, 0, 999),
+      darkvision: asInt(source.darkvision, 0, 0, 999),
+      inspiration: source.inspiration === true,
+      exhaustion: asInt(source.exhaustion, 0, 0, 6),
+      conditions: Array.isArray(source.conditions)
+        ? source.conditions
+            .filter((entry): entry is string => typeof entry === "string")
+            .map((entry) => entry.slice(0, 60))
+            .filter(Boolean)
+            .slice(0, 20)
+        : [],
+      spellAbility: [...ABILITY_KEYS, "none"].includes(source.spellAbility as string)
+        ? (source.spellAbility as AbilityKey | "none")
+        : "none",
+      attacks,
+      spells,
+      spellSlots,
+      coins,
+      features: asString(source.features, TEXT_LIMIT),
+      traits: asString(source.traits, TEXT_LIMIT),
+      equipment: asString(source.equipment, TEXT_LIMIT),
+      notes: asString(source.notes, TEXT_LIMIT),
+      backstory: asString(source.backstory, TEXT_LIMIT),
+      appearance: asString(source.appearance, TEXT_LIMIT),
+    },
+  };
+}
+
+export function characterToInput(character: {
+  kind: EntityKind;
+  isHidden: boolean;
+  name: string;
+  playerName: string;
+  age: string;
+  race: string;
+  charClass: string;
+  subclass: string;
+  level: number;
+  background: string;
+  alignment: string;
+  experience: number;
+  portraitUrl: string;
+  bio: string;
+  abilities: Abilities;
+  saveProfs: AbilityKey[];
+  skillProfs: SkillRanks;
+  hpMax: number;
+  hpCurrent: number;
+  hpTemp: number;
+  hitDice: string;
+  ac: number;
+  speed: number;
+  darkvision: number;
+  inspiration: boolean;
+  exhaustion: number;
+  conditions: string[];
+  spellAbility: AbilityKey | "none";
+  attacks: Attack[];
+  spells: Spell[];
+  spellSlots: Record<string, number>;
+  coins: Coins;
+  features: string;
+  traits: string;
+  equipment: string;
+  notes: string;
+  backstory: string;
+  appearance: string;
+}): CharacterInput {
+  return {
+    kind: character.kind,
+    isHidden: character.isHidden,
+    name: character.name,
+    playerName: character.playerName,
+    age: character.age,
+    race: character.race,
+    charClass: character.charClass,
+    subclass: character.subclass,
+    level: character.level,
+    background: character.background,
+    alignment: character.alignment,
+    experience: character.experience,
+    portraitUrl: character.portraitUrl,
+    bio: character.bio,
+    abilities: character.abilities,
+    saveProfs: character.saveProfs,
+    skillProfs: character.skillProfs,
+    hpMax: character.hpMax,
+    hpCurrent: character.hpCurrent,
+    hpTemp: character.hpTemp,
+    hitDice: character.hitDice,
+    ac: character.ac,
+    speed: character.speed,
+    darkvision: character.darkvision,
+    inspiration: character.inspiration,
+    exhaustion: character.exhaustion,
+    conditions: character.conditions,
+    spellAbility: character.spellAbility,
+    attacks: character.attacks,
+    spells: character.spells,
+    spellSlots: character.spellSlots,
+    coins: character.coins,
+    features: character.features,
+    traits: character.traits,
+    equipment: character.equipment,
+    notes: character.notes,
+    backstory: character.backstory,
+    appearance: character.appearance,
+  };
+}

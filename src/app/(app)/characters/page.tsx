@@ -1,19 +1,152 @@
 import type { Metadata } from "next";
-import { SectionPlaceholder } from "@/components/section-placeholder";
+import Link from "next/link";
+import { EyeOff, Plus } from "lucide-react";
+import { and, asc, eq, or } from "drizzle-orm";
+import { getDb } from "@/db";
+import { characters, users } from "@/db/schema";
+import { requireSession } from "@/lib/auth";
+import { isDm } from "@/lib/permissions";
 
 export const metadata: Metadata = { title: "Персонажи" };
 
-export default function CharactersPage() {
+export default async function CharactersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const session = await requireSession();
+
+  if (!session.campaign) {
+    return <p className="text-sm text-zinc-400">Кампания не найдена.</p>;
+  }
+
+  const { tab } = await searchParams;
+  const activeTab = tab === "npc" ? "npc" : "pc";
+
+  const rows = await getDb()
+    .select({
+      id: characters.id,
+      name: characters.name,
+      kind: characters.kind,
+      level: characters.level,
+      race: characters.race,
+      charClass: characters.charClass,
+      subclass: characters.subclass,
+      isHidden: characters.isHidden,
+      portraitUrl: characters.portraitUrl,
+      ownerName: users.displayName,
+    })
+    .from(characters)
+    .innerJoin(users, eq(users.id, characters.ownerId))
+    .where(
+      and(
+        eq(characters.campaignId, session.campaign.id),
+        or(eq(characters.ownerId, session.user.id), eq(characters.isHidden, false)),
+      ),
+    )
+    .orderBy(asc(characters.name));
+
+  const personal = rows.filter((row) => row.kind === "PC");
+  const npc = rows.filter((row) => row.kind === "NPC");
+  const visible = activeTab === "npc" ? npc : personal;
+
+  const tabs = [
+    { key: "pc", label: "Личные персонажи", count: personal.length },
+    { key: "npc", label: "NPC", count: npc.length },
+  ] as const;
+
   return (
-    <SectionPlaceholder
-      title="Персонажи"
-      description="Личные персонажи игроков и общие NPC кампании."
-      planned={[
-        "Лист персонажа с автоподсчётом модификаторов, спасбросков и навыков",
-        "До 5 персонажей на аккаунт",
-        "Вкладки «Личные персонажи» и «NPC»",
-        "Портреты, история персонажа и экспорт в PDF/JSON",
-      ]}
-    />
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Персонажи</h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            {activeTab === "npc" ? "Общие персонажи кампании." : "Персонажи участников кампании."}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/characters/new"
+            className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90"
+          >
+            <Plus className="size-4" />
+            Новый персонаж
+          </Link>
+          {isDm(session.role) ? (
+            <Link
+              href="/characters/new?kind=npc"
+              className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+            >
+              <Plus className="size-4" />
+              Новый NPC
+            </Link>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="flex gap-1 rounded-xl border border-line bg-panel p-1">
+        {tabs.map((item) => (
+          <Link
+            key={item.key}
+            href={`/characters?tab=${item.key}`}
+            className={`flex-1 rounded-lg px-3 py-2 text-center text-sm transition ${
+              activeTab === item.key
+                ? "bg-accent-soft font-medium text-accent"
+                : "text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            {item.label}
+            <span className="ml-1.5 text-xs text-zinc-500">{item.count}</span>
+          </Link>
+        ))}
+      </div>
+
+      {visible.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-8 text-center">
+          <p className="text-sm text-zinc-400">
+            {activeTab === "npc" ? "NPC пока нет." : "Здесь появятся ваши персонажи."}
+          </p>
+          <Link
+            href={activeTab === "npc" ? "/characters/new?kind=npc" : "/characters/new"}
+            className="mt-3 inline-block text-sm font-medium text-accent hover:underline"
+          >
+            Создать первого
+          </Link>
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visible.map((item) => (
+            <Link
+              key={item.id}
+              href={`/characters/${item.id}`}
+              className="flex items-start gap-3 rounded-2xl border border-line bg-panel p-3 transition hover:border-accent/40 hover:bg-panel-2"
+            >
+              <div className="size-14 shrink-0 overflow-hidden rounded-xl border border-line bg-panel-2">
+                {item.portraitUrl ? (
+                  <img src={item.portraitUrl} alt={item.name} className="size-full object-cover" />
+                ) : (
+                  <div className="flex size-full items-center justify-center text-lg font-semibold text-zinc-600">
+                    {item.name.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 font-medium">
+                  <span className="truncate">{item.name}</span>
+                  {item.isHidden ? <EyeOff className="size-3.5 shrink-0 text-zinc-500" /> : null}
+                </p>
+                <p className="truncate text-sm text-zinc-400">
+                  {[item.race, item.charClass, item.level ? `${item.level} ур.` : ""].filter(Boolean).join(" · ") ||
+                    "Без описания"}
+                </p>
+                <p className="mt-0.5 truncate text-xs text-zinc-500">Владелец: {item.ownerName}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

@@ -1,0 +1,343 @@
+import type { ReactNode } from "react";
+import { EyeOff, Shield } from "lucide-react";
+import type { Character } from "@/db/schema";
+import {
+  ABILITIES,
+  COINS,
+  SKILLS,
+  SPELL_LEVELS,
+  abilityModifier,
+  formatModifier,
+  passivePerception,
+  proficiencyBonus,
+  saveModifier,
+  skillModifier,
+  spellAttackBonus,
+  spellLevelLabel,
+  spellSaveDc,
+} from "@/lib/dnd";
+
+function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "accent" }) {
+  return (
+    <span
+      className={`rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-wide ${
+        tone === "accent"
+          ? "border-accent/40 bg-accent-soft text-accent"
+          : "border-line bg-panel-2 text-zinc-400"
+      }`}
+    >
+      {children}
+    </span>
+  );
+}
+
+function Block({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-line bg-panel-2 px-3 py-2">
+      <p className="text-[10px] uppercase tracking-wide text-zinc-500">{label}</p>
+      <p className="mt-0.5 text-sm font-semibold">{value}</p>
+    </div>
+  );
+}
+
+function TextBlock({ text }: { text: string }) {
+  return <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">{text}</p>;
+}
+
+export function CharacterSheet({
+  character,
+  ownerName,
+  privateVisible,
+  isOwner,
+}: {
+  character: Character;
+  ownerName: string;
+  privateVisible: boolean;
+  isOwner: boolean;
+}) {
+  const prof = proficiencyBonus(character.level);
+  const spellDc = spellSaveDc(character.spellAbility, character.abilities, prof);
+  const spellAttack = spellAttackBonus(character.spellAbility, character.abilities, prof);
+  const meta = [
+    character.race,
+    character.charClass ? `${character.charClass}${character.level ? `, ${character.level} ур.` : ""}` : "",
+    character.subclass,
+    character.background,
+  ].filter(Boolean);
+
+  const groupedSpells = SPELL_LEVELS.map((level) => ({
+    level,
+    spells: character.spells.filter((spell) => spell.level === level),
+  })).filter((group) => group.spells.length > 0);
+
+  return (
+    <div className="space-y-4">
+      <header className="rounded-2xl border border-line bg-panel p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <div className="size-24 shrink-0 overflow-hidden rounded-2xl border border-line bg-panel-2">
+            {character.portraitUrl ? (
+              <img src={character.portraitUrl} alt={character.name} className="size-full object-cover" />
+            ) : (
+              <div className="flex size-full items-center justify-center text-2xl font-semibold text-zinc-600">
+                {character.name.slice(0, 1).toUpperCase()}
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-semibold tracking-tight">{character.name}</h1>
+              {character.kind === "NPC" ? <Badge tone="accent">NPC</Badge> : null}
+              {character.isHidden ? (
+                <Badge>
+                  <EyeOff className="mr-1 inline size-3" />
+                  Скрыт
+                </Badge>
+              ) : null}
+            </div>
+
+            {meta.length > 0 ? <p className="mt-1 text-sm text-zinc-400">{meta.join(" · ")}</p> : null}
+
+            <p className="mt-2 text-sm text-zinc-500">
+              {character.playerName ? `Игрок: ${character.playerName}` : `Владелец: ${ownerName}`}
+            </p>
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              {character.age ? <Badge>Возраст: {character.age}</Badge> : null}
+              {character.alignment ? <Badge>{character.alignment}</Badge> : null}
+              {character.kind === "PC" && privateVisible ? (
+                <Badge>Опыт: {character.experience}</Badge>
+              ) : null}
+              <Badge>Бонус владения: {formatModifier(prof)}</Badge>
+            </div>
+          </div>
+        </div>
+
+        {character.bio ? (
+          <div className="mt-4 border-t border-line pt-4">
+            <p className="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">Биография</p>
+            <TextBlock text={character.bio} />
+          </div>
+        ) : null}
+      </header>
+
+      {privateVisible ? (
+        <>
+          <Block title="Характеристики">
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+              {ABILITIES.map((ability) => {
+                const score = character.abilities[ability.key];
+                const modifier = abilityModifier(score);
+
+                return (
+                  <div key={ability.key} className="rounded-xl border border-line bg-panel-2 p-3 text-center">
+                    <p className="text-[10px] uppercase tracking-wide text-zinc-500">{ability.short}</p>
+                    <p className="mt-1 text-2xl font-semibold">{score}</p>
+                    <p className="text-sm text-accent">{formatModifier(modifier)}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </Block>
+
+          <Block title="Бой">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Stat label="Хиты" value={`${character.hpCurrent} / ${character.hpMax}`} />
+              <Stat label="Временные хиты" value={character.hpTemp} />
+              <Stat label="КД" value={character.ac} />
+              <Stat label="Скорость" value={`${character.speed} фт.`} />
+              <Stat label="Инициатива" value={formatModifier(abilityModifier(character.abilities.dex))} />
+              <Stat label="Пассивное восприятие" value={passivePerception(character.abilities, character.skillProfs, prof)} />
+              <Stat label="Кости хитов" value={character.hitDice || "—"} />
+              <Stat label="Тёмное зрение" value={character.darkvision ? `${character.darkvision} фт.` : "—"} />
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              {character.inspiration ? <Badge tone="accent">Вдохновение</Badge> : null}
+              {character.exhaustion > 0 ? <Badge>Истощение: {character.exhaustion}</Badge> : null}
+              {character.conditions.map((condition) => (
+                <Badge key={condition}>{condition}</Badge>
+              ))}
+            </div>
+          </Block>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Block title="Спасброски">
+              <div className="grid grid-cols-2 gap-2">
+                {ABILITIES.map((ability) => {
+                  const proficient = character.saveProfs.includes(ability.key);
+
+                  return (
+                    <div
+                      key={ability.key}
+                      className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${
+                        proficient ? "bg-accent-soft text-accent" : "bg-panel-2 text-zinc-300"
+                      }`}
+                    >
+                      <span>{ability.label}</span>
+                      <span className="font-semibold">
+                        {formatModifier(saveModifier(character.abilities, character.saveProfs, ability.key, prof))}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </Block>
+
+            <Block title="Навыки">
+              <div className="grid gap-1 sm:grid-cols-2">
+                {SKILLS.map((skill) => {
+                  const rank = character.skillProfs[skill.key] ?? 0;
+
+                  return (
+                    <div
+                      key={skill.key}
+                      className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-sm ${
+                        rank > 0 ? "text-zinc-100" : "text-zinc-400"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span className={`size-1.5 rounded-full ${rank > 0 ? "bg-accent" : "bg-zinc-700"}`} />
+                        {skill.label}
+                      </span>
+                      <span className="font-medium">
+                        {formatModifier(skillModifier(character.abilities, character.skillProfs, skill.key, prof))}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </Block>
+          </div>
+        </>
+      ) : character.kind === "PC" ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-dashed border-line bg-panel/50 p-4 text-sm text-zinc-400">
+          <Shield className="mt-0.5 size-4 shrink-0 text-zinc-500" />
+          Характеристики, здоровье, снаряжение и заметки видит только владелец персонажа.
+        </div>
+      ) : null}
+
+      <Block title="Атаки">
+        {character.attacks.length === 0 ? (
+          <p className="text-sm text-zinc-500">Нет атак.</p>
+        ) : (
+          <div className="space-y-2">
+            {character.attacks.map((attack, index) => (
+              <div
+                key={index}
+                className="grid gap-1 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm sm:grid-cols-[1.4fr_0.6fr_1fr_1.2fr]"
+              >
+                <span className="font-medium">{attack.name || "Без названия"}</span>
+                <span className="text-accent">{attack.bonus}</span>
+                <span className="text-zinc-300">{attack.damage}</span>
+                <span className="text-zinc-500">{attack.notes}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Block>
+
+      <Block title="Заклинания">
+        {character.spellAbility !== "none" ? (
+          <p className="mb-3 text-sm text-zinc-400">
+            Сл спасброска: <span className="text-zinc-200">{spellDc}</span>
+            <span className="mx-2 text-zinc-600">·</span>
+            Бонус атаки: <span className="text-zinc-200">{spellAttack === null ? "—" : formatModifier(spellAttack)}</span>
+          </p>
+        ) : null}
+
+        {groupedSpells.length === 0 ? (
+          <p className="text-sm text-zinc-500">Нет заклинаний.</p>
+        ) : (
+          <div className="space-y-4">
+            {groupedSpells.map((group) => (
+              <div key={group.level}>
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
+                  {spellLevelLabel(group.level)}
+                </p>
+                <div className="grid gap-2 md:grid-cols-2">
+                  {group.spells.map((spell, index) => {
+                    const details = [spell.castingTime, spell.range, spell.components, spell.duration].filter(Boolean);
+
+                    return (
+                      <article key={index} className="rounded-xl border border-line bg-panel-2 p-3">
+                        <p className="font-medium">
+                          {spell.name || "Без названия"}
+                          {spell.school ? <span className="font-normal text-zinc-500"> · {spell.school}</span> : null}
+                        </p>
+                        {details.length > 0 ? (
+                          <p className="mt-0.5 text-xs text-zinc-500">{details.join(" · ")}</p>
+                        ) : null}
+                        {spell.description ? (
+                          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">
+                            {spell.description}
+                          </p>
+                        ) : null}
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Block>
+
+      {character.features || character.traits ? (
+        <Block title="Умения и черты">
+          <div className="space-y-4">
+            {character.features ? <TextBlock text={character.features} /> : null}
+            {character.traits ? <TextBlock text={character.traits} /> : null}
+          </div>
+        </Block>
+      ) : null}
+
+      {character.appearance || character.backstory ? (
+        <Block title="Внешность и личные качества">
+          <div className="space-y-4">
+            {character.appearance ? <TextBlock text={character.appearance} /> : null}
+            {character.backstory ? <TextBlock text={character.backstory} /> : null}
+          </div>
+        </Block>
+      ) : null}
+
+      {privateVisible ? (
+        <Block title="Снаряжение">
+          {character.equipment ? (
+            <TextBlock text={character.equipment} />
+          ) : (
+            <p className="text-sm text-zinc-500">Инвентарь пуст.</p>
+          )}
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            {COINS.filter((coin) => character.coins[coin.key] > 0).map((coin) => (
+              <span key={coin.key} className="rounded-lg border border-line bg-panel-2 px-3 py-1.5 text-sm">
+                <span className="text-zinc-500">{coin.title}: </span>
+                {character.coins[coin.key]} {coin.label}
+              </span>
+            ))}
+          </div>
+        </Block>
+      ) : null}
+
+      {isOwner ? (
+        <Block title="Заметки">
+          {character.notes ? (
+            <TextBlock text={character.notes} />
+          ) : (
+            <p className="text-sm text-zinc-500">Заметок пока нет.</p>
+          )}
+        </Block>
+      ) : null}
+    </div>
+  );
+}
