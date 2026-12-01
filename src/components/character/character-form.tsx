@@ -201,6 +201,7 @@ export function CharacterForm({
   }
 
   const prof = proficiencyBonus(value.level);
+  const isNpc = value.kind === "NPC";
   const spellDc = spellSaveDc(value.spellAbility, value.abilities, prof);
   const spellAttack = spellAttackBonus(value.spellAbility, value.abilities, prof);
 
@@ -335,15 +336,24 @@ export function CharacterForm({
             className="mt-0.5 size-4 accent-[#e0a84e]"
           />
           <span className="text-sm">
-            Скрыть персонажа
+            {value.kind === "NPC" ? "Скрыть NPC от игроков" : "Скрыть персонажа"}
             <span className="mt-0.5 block text-xs text-zinc-500">
-              Лист не увидят даже мастер и другие игроки.
+              {value.kind === "NPC"
+                ? "Игроки не увидят NPC, пока вы его не откроете. Удобно для ещё не введённых в игру."
+                : "Лист не увидят даже мастер и другие игроки."}
             </span>
           </span>
         </label>
       </Section>
 
-      <Section title="Характеристики" hint="Видно только тебе. Модификаторы считаются автоматически.">
+      <Section
+        title="Характеристики"
+        hint={
+          isNpc
+            ? "Игроки увидят статблок NPC. Модификаторы считаются автоматически."
+            : "Видно только тебе. Модификаторы считаются автоматически."
+        }
+      >
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
           {ABILITIES.map((ability) => (
             <div key={ability.key} className="rounded-xl border border-line bg-panel-2 p-2 text-center">
@@ -429,7 +439,7 @@ export function CharacterForm({
         </div>
       </Section>
 
-      <Section title="Бой" hint="Видно только тебе.">
+      <Section title="Бой" hint={isNpc ? "Игроки увидят эти значения в статблоке NPC." : "Видно только тебе."}>
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
           <NumberField label="Хиты: максимум" value={value.hpMax} onChange={(next) => update("hpMax", next)} max={9999} />
           <NumberField label="Хиты: текущие" value={value.hpCurrent} onChange={(next) => update("hpCurrent", next)} max={9999} />
@@ -650,7 +660,7 @@ export function CharacterForm({
         <TextArea label="Черты" value={value.traits} onChange={(next) => update("traits", next)} rows={4} />
       </Section>
 
-      <Section title="Снаряжение" hint="Видно только тебе.">
+      <Section title="Снаряжение" hint={isNpc ? "Игроки увидят снаряжение и монеты NPC." : "Видно только тебе."}>
         <TextArea label="Инвентарь" value={value.equipment} onChange={(next) => update("equipment", next)} rows={4} />
         <div className="grid grid-cols-5 gap-2">
           {COINS.map((coin) => (
@@ -672,7 +682,7 @@ export function CharacterForm({
         </div>
       </Section>
 
-      <Section title="Заметки" hint="Видно только тебе.">
+      <Section title="Заметки" hint={isNpc ? "Личные записи мастера. Игроки их не увидят." : "Видно только тебе."}>
         <TextArea label="Личные заметки" value={value.notes} onChange={(next) => update("notes", next)} rows={6} />
       </Section>
 

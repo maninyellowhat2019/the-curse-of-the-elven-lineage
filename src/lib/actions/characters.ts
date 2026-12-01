@@ -125,3 +125,33 @@ export async function deleteCharacterAction(formData: FormData): Promise<void> {
 
   redirect(`/characters/${id}`);
 }
+
+/** Быстрое скрытие/показ карточки из списка. Доступно только владельцу. */
+export async function toggleCharacterHiddenAction(formData: FormData): Promise<void> {
+  const session = await requireSession();
+  const id = String(formData.get("id") ?? "");
+  const hidden = formData.get("hidden") === "true";
+
+  if (!session.campaign) {
+    return;
+  }
+
+  const db = getDb();
+  const [existing] = await db.select().from(characters).where(eq(characters.id, id)).limit(1);
+
+  if (!existing || existing.campaignId !== session.campaign.id) {
+    return;
+  }
+
+  if (!canEditCharacter({ userId: session.user.id, role: session.role }, existing)) {
+    return;
+  }
+
+  await db
+    .update(characters)
+    .set({ isHidden: hidden, updatedAt: new Date() })
+    .where(eq(characters.id, id));
+
+  revalidatePath("/characters");
+  revalidatePath(`/characters/${id}`);
+}

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EyeOff, Plus } from "lucide-react";
+import { Eye, EyeOff, Plus } from "lucide-react";
 import { and, asc, eq, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { isDm } from "@/lib/permissions";
+import { toggleCharacterHiddenAction } from "@/lib/actions/characters";
 
 export const metadata: Metadata = { title: "Персонажи" };
 
@@ -34,6 +35,7 @@ export default async function CharactersPage({
       subclass: characters.subclass,
       isHidden: characters.isHidden,
       portraitUrl: characters.portraitUrl,
+      ownerId: characters.ownerId,
       ownerName: users.displayName,
     })
     .from(characters)
@@ -117,33 +119,51 @@ export default async function CharactersPage({
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((item) => (
-            <Link
-              key={item.id}
-              href={`/characters/${item.id}`}
-              className="flex items-start gap-3 rounded-2xl border border-line bg-panel p-3 transition hover:border-accent/40 hover:bg-panel-2"
-            >
-              <div className="size-14 shrink-0 overflow-hidden rounded-xl border border-line bg-panel-2">
-                {item.portraitUrl ? (
-                  <img src={item.portraitUrl} alt={item.name} className="size-full object-cover" />
-                ) : (
-                  <div className="flex size-full items-center justify-center text-lg font-semibold text-zinc-600">
-                    {item.name.slice(0, 1).toUpperCase()}
-                  </div>
-                )}
-              </div>
+            <div key={item.id} className="relative">
+              <Link
+                href={`/characters/${item.id}`}
+                className={`flex items-start gap-3 rounded-2xl border border-line bg-panel p-3 pr-12 transition hover:border-accent/40 hover:bg-panel-2 ${
+                  item.isHidden ? "opacity-70" : ""
+                }`}
+              >
+                <div className="size-14 shrink-0 overflow-hidden rounded-xl border border-line bg-panel-2">
+                  {item.portraitUrl ? (
+                    <img src={item.portraitUrl} alt={item.name} className="size-full object-cover" />
+                  ) : (
+                    <div className="flex size-full items-center justify-center text-lg font-semibold text-zinc-600">
+                      {item.name.slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                </div>
 
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 font-medium">
-                  <span className="truncate">{item.name}</span>
-                  {item.isHidden ? <EyeOff className="size-3.5 shrink-0 text-zinc-500" /> : null}
-                </p>
-                <p className="truncate text-sm text-zinc-400">
-                  {[item.race, item.charClass, item.level ? `${item.level} ур.` : ""].filter(Boolean).join(" · ") ||
-                    "Без описания"}
-                </p>
-                <p className="mt-0.5 truncate text-xs text-zinc-500">Владелец: {item.ownerName}</p>
-              </div>
-            </Link>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 font-medium">
+                    <span className="truncate">{item.name}</span>
+                    {item.isHidden ? <EyeOff className="size-3.5 shrink-0 text-zinc-500" /> : null}
+                  </p>
+                  <p className="truncate text-sm text-zinc-400">
+                    {[item.race, item.charClass, item.level ? `${item.level} ур.` : ""].filter(Boolean).join(" · ") ||
+                      "Без описания"}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-zinc-500">Владелец: {item.ownerName}</p>
+                </div>
+              </Link>
+
+              {item.ownerId === session.user.id ? (
+                <form action={toggleCharacterHiddenAction} className="absolute right-2 top-2">
+                  <input type="hidden" name="id" value={item.id} />
+                  <input type="hidden" name="hidden" value={item.isHidden ? "false" : "true"} />
+                  <button
+                    type="submit"
+                    title={item.isHidden ? "Показать игрокам" : "Скрыть от игроков"}
+                    aria-label={item.isHidden ? "Показать игрокам" : "Скрыть от игроков"}
+                    className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-accent/40 hover:text-accent"
+                  >
+                    {item.isHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                  </button>
+                </form>
+              ) : null}
+            </div>
           ))}
         </div>
       )}
