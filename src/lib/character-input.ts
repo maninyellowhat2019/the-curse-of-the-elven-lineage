@@ -18,7 +18,6 @@ export type CharacterInput = {
   kind: EntityKind;
   isHidden: boolean;
   name: string;
-  playerName: string;
   age: string;
   race: string;
   charClass: string;
@@ -85,7 +84,6 @@ export function emptyCharacterInput(kind: EntityKind = "PC"): CharacterInput {
     kind,
     isHidden: false,
     name: "",
-    playerName: "",
     age: "",
     race: "",
     charClass: "",
@@ -215,7 +213,6 @@ export function parseCharacterInput(raw: unknown): ParseResult {
       kind: source.kind === "NPC" ? "NPC" : "PC",
       isHidden: source.isHidden === true,
       name,
-      playerName: asString(source.playerName, NAME_LIMIT),
       age: asString(source.age, 40),
       race: asString(source.race, 60),
       charClass: asString(source.charClass, 60),
@@ -266,7 +263,6 @@ export function characterToInput(character: {
   kind: EntityKind;
   isHidden: boolean;
   name: string;
-  playerName: string;
   age: string;
   race: string;
   charClass: string;
@@ -306,7 +302,6 @@ export function characterToInput(character: {
     kind: character.kind,
     isHidden: character.isHidden,
     name: character.name,
-    playerName: character.playerName,
     age: character.age,
     race: character.race,
     charClass: character.charClass,

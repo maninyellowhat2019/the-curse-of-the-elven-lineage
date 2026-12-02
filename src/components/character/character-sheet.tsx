@@ -55,12 +55,10 @@ function TextBlock({ text }: { text: string }) {
 
 export function CharacterSheet({
   character,
-  ownerName,
   privateVisible,
   isOwner,
 }: {
   character: Character;
-  ownerName: string;
   privateVisible: boolean;
   isOwner: boolean;
 }) {
@@ -107,10 +105,6 @@ export function CharacterSheet({
 
             {meta.length > 0 ? <p className="mt-1 text-sm text-zinc-400">{meta.join(" · ")}</p> : null}
 
-            <p className="mt-2 text-sm text-zinc-500">
-              {character.playerName ? `Игрок: ${character.playerName}` : `Владелец: ${ownerName}`}
-            </p>
-
             <div className="mt-3 flex flex-wrap gap-2">
               {character.age ? <Badge>Возраст: {character.age}</Badge> : null}
               {character.alignment ? <Badge>{character.alignment}</Badge> : null}
@@ -132,21 +126,79 @@ export function CharacterSheet({
 
       {privateVisible ? (
         <>
-          <Block title="Характеристики">
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+          <Block title="Характеристики и навыки">
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {ABILITIES.map((ability) => {
                 const score = character.abilities[ability.key];
                 const modifier = abilityModifier(score);
+                const saveProficient = character.saveProfs.includes(ability.key);
+                const skills = SKILLS.filter((skill) => skill.ability === ability.key);
 
                 return (
-                  <div key={ability.key} className="rounded-xl border border-line bg-panel-2 p-3 text-center">
-                    <p className="text-[10px] uppercase tracking-wide text-zinc-500">{ability.short}</p>
-                    <p className="mt-1 text-2xl font-semibold">{score}</p>
-                    <p className="text-sm text-accent">{formatModifier(modifier)}</p>
+                  <div key={ability.key} className="rounded-xl border border-line bg-panel-2 p-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wide text-zinc-500">{ability.label}</p>
+                        <p className="text-2xl font-semibold">{score}</p>
+                      </div>
+                      <span className="rounded-lg bg-accent-soft px-2 py-1 text-sm font-semibold text-accent">
+                        {formatModifier(modifier)}
+                      </span>
+                    </div>
+
+                    <div
+                      className={`mt-2 flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
+                        saveProficient ? "bg-accent-soft text-accent" : "bg-panel text-zinc-400"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span className={`size-1.5 rounded-full ${saveProficient ? "bg-accent" : "bg-zinc-700"}`} />
+                        Спасбросок
+                      </span>
+                      <span className="font-semibold">
+                        {formatModifier(saveModifier(character.abilities, character.saveProfs, ability.key, prof))}
+                      </span>
+                    </div>
+
+                    {skills.length > 0 ? (
+                      <ul className="mt-1.5 space-y-0.5 border-l-2 border-accent/20 pl-2">
+                        {skills.map((skill) => {
+                          const rank = character.skillProfs[skill.key] ?? 0;
+
+                          return (
+                            <li
+                              key={skill.key}
+                              className={`flex items-center justify-between rounded-md px-2 py-1 text-sm ${
+                                rank > 0 ? "text-zinc-100" : "text-zinc-400"
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span
+                                  className={`size-1.5 shrink-0 rounded-full ${
+                                    rank === 2
+                                      ? "bg-accent ring-1 ring-accent/40"
+                                      : rank === 1
+                                        ? "bg-accent"
+                                        : "bg-zinc-700"
+                                  }`}
+                                />
+                                <span className="truncate">{skill.label}</span>
+                              </span>
+                              <span className="ml-2 font-medium">
+                                {formatModifier(skillModifier(character.abilities, character.skillProfs, skill.key, prof))}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
                   </div>
                 );
               })}
             </div>
+            <p className="mt-3 text-xs text-zinc-500">
+              Бонус навыка = модификатор характеристики + бонус владения. Экспертиза удваивает бонус владения.
+            </p>
           </Block>
 
           <Block title="Бой">
@@ -169,55 +221,6 @@ export function CharacterSheet({
               ))}
             </div>
           </Block>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Block title="Спасброски">
-              <div className="grid grid-cols-2 gap-2">
-                {ABILITIES.map((ability) => {
-                  const proficient = character.saveProfs.includes(ability.key);
-
-                  return (
-                    <div
-                      key={ability.key}
-                      className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${
-                        proficient ? "bg-accent-soft text-accent" : "bg-panel-2 text-zinc-300"
-                      }`}
-                    >
-                      <span>{ability.label}</span>
-                      <span className="font-semibold">
-                        {formatModifier(saveModifier(character.abilities, character.saveProfs, ability.key, prof))}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </Block>
-
-            <Block title="Навыки">
-              <div className="grid gap-1 sm:grid-cols-2">
-                {SKILLS.map((skill) => {
-                  const rank = character.skillProfs[skill.key] ?? 0;
-
-                  return (
-                    <div
-                      key={skill.key}
-                      className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-sm ${
-                        rank > 0 ? "text-zinc-100" : "text-zinc-400"
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <span className={`size-1.5 rounded-full ${rank > 0 ? "bg-accent" : "bg-zinc-700"}`} />
-                        {skill.label}
-                      </span>
-                      <span className="font-medium">
-                        {formatModifier(skillModifier(character.abilities, character.skillProfs, skill.key, prof))}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </Block>
-          </div>
         </>
       ) : character.kind === "PC" ? (
         <div className="flex items-start gap-3 rounded-2xl border border-dashed border-line bg-panel/50 p-4 text-sm text-zinc-400">

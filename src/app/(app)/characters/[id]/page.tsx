@@ -3,7 +3,7 @@ import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
-import { characters, users } from "@/db/schema";
+import { characters } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { canSeePrivateSheet, canViewCharacter, isCharacterOwner } from "@/lib/characters";
 import { CharacterSheet } from "@/components/character/character-sheet";
@@ -19,24 +19,19 @@ export default async function CharacterPage({ params }: { params: Promise<{ id: 
   }
 
   const { id } = await params;
-  const [row] = await getDb()
-    .select({ character: characters, ownerName: users.displayName })
-    .from(characters)
-    .innerJoin(users, eq(users.id, characters.ownerId))
-    .where(eq(characters.id, id))
-    .limit(1);
+  const [character] = await getDb().select().from(characters).where(eq(characters.id, id)).limit(1);
 
-  if (!row || row.character.campaignId !== session.campaign.id) {
+  if (!character || character.campaignId !== session.campaign.id) {
     notFound();
   }
 
   const viewer = { userId: session.user.id, role: session.role };
 
-  if (!canViewCharacter(viewer, row.character)) {
+  if (!canViewCharacter(viewer, character)) {
     notFound();
   }
 
-  const isOwner = isCharacterOwner(viewer, row.character);
+  const isOwner = isCharacterOwner(viewer, character);
 
   return (
     <div className="space-y-4">
@@ -47,7 +42,7 @@ export default async function CharacterPage({ params }: { params: Promise<{ id: 
 
         {isOwner ? (
           <Link
-            href={`/characters/${row.character.id}/edit`}
+            href={`/characters/${character.id}/edit`}
             className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
           >
             <Pencil className="size-4" />
@@ -57,10 +52,9 @@ export default async function CharacterPage({ params }: { params: Promise<{ id: 
       </div>
 
       <CharacterSheet
-        character={row.character}
-        ownerName={row.ownerName}
+        character={character}
         isOwner={isOwner}
-        privateVisible={canSeePrivateSheet(viewer, row.character)}
+        privateVisible={canSeePrivateSheet(viewer, character)}
       />
     </div>
   );

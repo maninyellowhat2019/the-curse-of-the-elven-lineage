@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Eye, EyeOff, Plus } from "lucide-react";
+import { Eye, EyeOff, Pencil, Plus } from "lucide-react";
 import { and, asc, eq, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { isDm } from "@/lib/permissions";
-import { toggleCharacterHiddenAction } from "@/lib/actions/characters";
+import { deleteCharacterAction, toggleCharacterHiddenAction } from "@/lib/actions/characters";
+import { QuickDeleteButton } from "@/components/character/quick-delete-button";
 
 export const metadata: Metadata = { title: "Персонажи" };
 
@@ -122,7 +123,7 @@ export default async function CharactersPage({
             <div key={item.id} className="relative">
               <Link
                 href={`/characters/${item.id}`}
-                className={`flex items-start gap-3 rounded-2xl border border-line bg-panel p-3 pr-12 transition hover:border-accent/40 hover:bg-panel-2 ${
+                className={`flex items-start gap-3 rounded-2xl border border-line bg-panel p-3 pr-28 transition hover:border-accent/40 hover:bg-panel-2 ${
                   item.isHidden ? "opacity-70" : ""
                 }`}
               >
@@ -150,18 +151,35 @@ export default async function CharactersPage({
               </Link>
 
               {item.ownerId === session.user.id ? (
-                <form action={toggleCharacterHiddenAction} className="absolute right-2 top-2">
-                  <input type="hidden" name="id" value={item.id} />
-                  <input type="hidden" name="hidden" value={item.isHidden ? "false" : "true"} />
-                  <button
-                    type="submit"
-                    title={item.isHidden ? "Показать игрокам" : "Скрыть от игроков"}
-                    aria-label={item.isHidden ? "Показать игрокам" : "Скрыть от игроков"}
+                <div className="absolute right-2 top-2 flex gap-1">
+                  <form action={toggleCharacterHiddenAction}>
+                    <input type="hidden" name="id" value={item.id} />
+                    <input type="hidden" name="hidden" value={item.isHidden ? "false" : "true"} />
+                    <button
+                      type="submit"
+                      title={item.isHidden ? "Показать игрокам" : "Скрыть от игроков"}
+                      aria-label={item.isHidden ? "Показать игрокам" : "Скрыть от игроков"}
+                      className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-accent/40 hover:text-accent"
+                    >
+                      {item.isHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                    </button>
+                  </form>
+
+                  <Link
+                    href={`/characters/${item.id}/edit`}
+                    title="Редактировать"
+                    aria-label="Редактировать"
                     className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-accent/40 hover:text-accent"
                   >
-                    {item.isHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                  </button>
-                </form>
+                    <Pencil className="size-4" />
+                  </Link>
+
+                  <form action={deleteCharacterAction}>
+                    <input type="hidden" name="id" value={item.id} />
+                    <input type="hidden" name="tab" value={activeTab} />
+                    <QuickDeleteButton />
+                  </form>
+                </div>
               ) : null}
             </div>
           ))}

@@ -2,7 +2,7 @@
 
 import { useActionState, useState, type ChangeEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ImagePlus, Plus, Trash2, X } from "lucide-react";
+import { Camera, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { createCharacterAction, updateCharacterAction, type CharacterActionState } from "@/lib/actions/characters";
 import type { CharacterInput } from "@/lib/character-input";
 import {
@@ -14,6 +14,7 @@ import {
   abilityModifier,
   formatModifier,
   proficiencyBonus,
+  saveModifier,
   spellAttackBonus,
   spellLevelLabel,
   spellSaveDc,
@@ -254,39 +255,39 @@ export function CharacterForm({
 
       <Section title="Основное" hint="Имя, внешность и биография видны всем участникам кампании.">
         <div className="flex flex-col gap-4 sm:flex-row">
-          <div className="flex items-center gap-4">
-            <div className="relative size-24 shrink-0 overflow-hidden rounded-2xl border border-line bg-panel-2">
+          <div className="flex flex-col items-start gap-2">
+            <label
+              title={value.portraitUrl ? "Сменить портрет" : "Загрузить портрет"}
+              className="group relative block size-24 shrink-0 cursor-pointer overflow-hidden rounded-2xl border border-line bg-panel-2 transition hover:border-accent/40"
+            >
               {value.portraitUrl ? (
                 <img src={value.portraitUrl} alt="Портрет" className="size-full object-cover" />
               ) : (
-                <div className="flex size-full items-center justify-center text-zinc-600">
+                <span className="flex size-full items-center justify-center text-zinc-600">
                   <ImagePlus className="size-7" />
-                </div>
+                </span>
               )}
-            </div>
-            <div className="space-y-2">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm transition hover:border-accent/40">
-                <ImagePlus className="size-4" />
-                Загрузить портрет
-                <input type="file" accept="image/*" onChange={handlePortrait} className="hidden" />
-              </label>
-              {value.portraitUrl ? (
-                <button
-                  type="button"
-                  onClick={() => update("portraitUrl", "")}
-                  className="flex items-center gap-1.5 text-xs text-zinc-500 transition hover:text-red-300"
-                >
-                  <X className="size-3.5" />
-                  Убрать
-                </button>
-              ) : null}
-              {portraitError ? <p className="text-xs text-red-300">{portraitError}</p> : null}
-            </div>
+              <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/55 py-1 text-[10px] text-white">
+                <Camera className="size-3" />
+                {value.portraitUrl ? "Сменить" : "Загрузить"}
+              </span>
+              <input type="file" accept="image/*" onChange={handlePortrait} className="hidden" />
+            </label>
+            {value.portraitUrl ? (
+              <button
+                type="button"
+                onClick={() => update("portraitUrl", "")}
+                className="flex items-center gap-1.5 text-xs text-zinc-500 transition hover:text-red-300"
+              >
+                <X className="size-3.5" />
+                Убрать
+              </button>
+            ) : null}
+            {portraitError ? <p className="text-xs text-red-300">{portraitError}</p> : null}
           </div>
 
-          <div className="grid flex-1 gap-3 sm:grid-cols-2">
+          <div className="flex-1">
             <TextField label="Имя персонажа" value={value.name} onChange={(next) => update("name", next)} maxLength={80} />
-            <TextField label="Имя игрока" value={value.playerName} onChange={(next) => update("playerName", next)} maxLength={80} />
           </div>
         </div>
 
@@ -347,96 +348,115 @@ export function CharacterForm({
       </Section>
 
       <Section
-        title="Характеристики"
+        title="Характеристики и навыки"
         hint={
           isNpc
-            ? "Игроки увидят статблок NPC. Модификаторы считаются автоматически."
-            : "Видно только тебе. Модификаторы считаются автоматически."
+            ? "Игроки увидят статблок NPC. Бонус навыка считается от характеристики и владения."
+            : "Видно только тебе. Бонус навыка считается от характеристики и владения."
         }
       >
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
-          {ABILITIES.map((ability) => (
-            <div key={ability.key} className="rounded-xl border border-line bg-panel-2 p-2 text-center">
-              <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-400">{ability.short}</p>
-              <input
-                type="number"
-                min={1}
-                max={30}
-                value={value.abilities[ability.key]}
-                onChange={(event) =>
-                  update("abilities", {
-                    ...value.abilities,
-                    [ability.key]: Number(event.target.value || 0),
-                  })
-                }
-                className="mt-1 w-full bg-transparent text-center text-xl font-semibold outline-none"
-              />
-              <p className="text-xs text-accent">{formatModifier(abilityModifier(value.abilities[ability.key]))}</p>
-            </div>
-          ))}
-        </div>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {ABILITIES.map((ability) => {
+            const score = value.abilities[ability.key];
+            const modifier = abilityModifier(score);
+            const saveProficient = value.saveProfs.includes(ability.key);
+            const save = saveModifier(value.abilities, value.saveProfs, ability.key, prof);
+            const skills = SKILLS.filter((skill) => skill.ability === ability.key);
 
-        <div>
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">Владение спасбросками</p>
-          <div className="flex flex-wrap gap-2">
-            {ABILITIES.map((ability) => {
-              const active = value.saveProfs.includes(ability.key);
+            return (
+              <div key={ability.key} className="rounded-xl border border-line bg-panel-2 p-3">
+                <div className="flex items-center gap-3">
+                  <label className="w-16 shrink-0">
+                    <span className="block text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                      {ability.short}
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={score}
+                      onChange={(event) =>
+                        update("abilities", {
+                          ...value.abilities,
+                          [ability.key]: Number(event.target.value || 0),
+                        })
+                      }
+                      className="mt-1 w-full rounded-lg border border-line bg-panel px-2 py-1 text-center text-lg font-semibold outline-none transition focus:border-accent/60"
+                    />
+                  </label>
 
-              return (
-                <button
-                  key={ability.key}
-                  type="button"
-                  onClick={() =>
-                    update(
-                      "saveProfs",
-                      active
-                        ? value.saveProfs.filter((key) => key !== ability.key)
-                        : [...value.saveProfs, ability.key],
-                    )
-                  }
-                  className={`rounded-lg border px-3 py-1.5 text-xs transition ${
-                    active
-                      ? "border-accent/60 bg-accent-soft text-accent"
-                      : "border-line bg-panel-2 text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  {ability.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs text-zinc-400">{ability.label}</p>
+                    <p className="text-sm font-semibold text-accent">{formatModifier(modifier)}</p>
+                  </div>
 
-        <div>
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">Навыки</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {SKILLS.map((skill) => {
-              const rank = value.skillProfs[skill.key] ?? 0;
-              const bonus = abilityModifier(value.abilities[skill.ability]) + rank * prof;
-
-              return (
-                <div key={skill.key} className="flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2">
-                  <span className="min-w-0 flex-1 truncate text-sm">{skill.label}</span>
-                  <span className="w-10 text-right text-sm text-zinc-400">{formatModifier(bonus)}</span>
-                  <select
-                    value={rank}
-                    onChange={(event) =>
-                      update("skillProfs", {
-                        ...value.skillProfs,
-                        [skill.key]: Number(event.target.value) as SkillRank,
-                      })
+                  <button
+                    type="button"
+                    title="Владение спасброском"
+                    onClick={() =>
+                      update(
+                        "saveProfs",
+                        saveProficient
+                          ? value.saveProfs.filter((key) => key !== ability.key)
+                          : [...value.saveProfs, ability.key],
+                      )
                     }
-                    className="rounded-lg border border-line bg-panel px-2 py-1 text-xs outline-none"
+                    className={`shrink-0 rounded-lg border px-2 py-1.5 text-xs transition ${
+                      saveProficient
+                        ? "border-accent/60 bg-accent-soft text-accent"
+                        : "border-line bg-panel text-zinc-400 hover:text-zinc-200"
+                    }`}
                   >
-                    <option value={0}>—</option>
-                    <option value={1}>Владение</option>
-                    <option value={2}>Экспертиза</option>
-                  </select>
+                    Спас. {formatModifier(save)}
+                  </button>
                 </div>
-              );
-            })}
-          </div>
+
+                {skills.length > 0 ? (
+                  <div className="mt-2 space-y-1 border-l-2 border-accent/20 pl-2">
+                    {skills.map((skill) => {
+                      const rank = value.skillProfs[skill.key] ?? 0;
+                      const bonus = modifier + rank * prof;
+
+                      return (
+                        <div key={skill.key} className="flex items-center gap-1.5">
+                          <span
+                            className={`size-1.5 shrink-0 rounded-full ${
+                              rank === 2
+                                ? "bg-accent ring-1 ring-accent/40"
+                                : rank === 1
+                                  ? "bg-accent"
+                                  : "bg-zinc-700"
+                            }`}
+                          />
+                          <span className="min-w-0 flex-1 truncate text-sm">{skill.label}</span>
+                          <span className="w-9 text-right text-xs text-zinc-400">{formatModifier(bonus)}</span>
+                          <select
+                            value={rank}
+                            onChange={(event) =>
+                              update("skillProfs", {
+                                ...value.skillProfs,
+                                [skill.key]: Number(event.target.value) as SkillRank,
+                              })
+                            }
+                            className="rounded-md border border-line bg-panel px-1 py-0.5 text-[11px] outline-none"
+                          >
+                            <option value={0}>—</option>
+                            <option value={1}>Владение</option>
+                            <option value={2}>Экспертиза</option>
+                          </select>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
+
+        <p className="text-xs text-zinc-500">
+          Бонус навыка = модификатор характеристики + бонус владения. Экспертиза удваивает бонус владения.
+        </p>
       </Section>
 
       <Section title="Бой" hint={isNpc ? "Игроки увидят эти значения в статблоке NPC." : "Видно только тебе."}>

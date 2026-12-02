@@ -81,7 +81,6 @@ export const characters = pgTable(
     isHidden: boolean("is_hidden").notNull().default(false),
 
     name: text("name").notNull(),
-    playerName: text("player_name").notNull().default(""),
     age: text("age").notNull().default(""),
     race: text("race").notNull().default(""),
     charClass: text("char_class").notNull().default(""),

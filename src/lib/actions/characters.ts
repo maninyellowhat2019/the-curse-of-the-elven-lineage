@@ -114,13 +114,14 @@ export async function updateCharacterAction(
 export async function deleteCharacterAction(formData: FormData): Promise<void> {
   const session = await requireSession();
   const id = String(formData.get("id") ?? "");
+  const backToNpc = formData.get("tab") === "npc";
   const db = getDb();
   const [existing] = await db.select().from(characters).where(eq(characters.id, id)).limit(1);
 
   if (existing && canEditCharacter({ userId: session.user.id, role: session.role }, existing)) {
     await db.delete(characters).where(eq(characters.id, id));
     revalidatePath("/characters");
-    redirect("/characters");
+    redirect(backToNpc ? "/characters?tab=npc" : "/characters");
   }
 
   redirect(`/characters/${id}`);
