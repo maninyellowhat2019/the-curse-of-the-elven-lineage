@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Eye, EyeOff, Pencil, Plus } from "lucide-react";
+import { Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { and, asc, eq, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { isDm } from "@/lib/permissions";
 import { deleteCharacterAction, toggleCharacterHiddenAction } from "@/lib/actions/characters";
-import { QuickDeleteButton } from "@/components/character/quick-delete-button";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 
 export const metadata: Metadata = { title: "Персонажи" };
 
@@ -177,7 +177,14 @@ export default async function CharactersPage({
                   <form action={deleteCharacterAction}>
                     <input type="hidden" name="id" value={item.id} />
                     <input type="hidden" name="tab" value={activeTab} />
-                    <QuickDeleteButton />
+                    <ConfirmDeleteButton
+                      message="Удалить персонажа? Действие необратимо."
+                      title="Удалить персонажа"
+                      ariaLabel="Удалить персонажа"
+                      className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-red-500/40 hover:text-red-300"
+                    >
+                      <Trash2 className="size-4" />
+                    </ConfirmDeleteButton>
                   </form>
                 </div>
               ) : null}

@@ -9,7 +9,7 @@ import { canEditCharacter } from "@/lib/characters";
 import { characterToInput } from "@/lib/character-input";
 import { deleteCharacterAction } from "@/lib/actions/characters";
 import { CharacterForm } from "@/components/character/character-form";
-import { DeleteCharacterButton } from "@/components/character/delete-character-button";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 
 export const metadata: Metadata = { title: "Редактирование персонажа" };
 
@@ -54,7 +54,9 @@ export default async function EditCharacterPage({ params }: { params: Promise<{ 
         </p>
         <input type="hidden" name="id" value={character.id} />
         <div className="mt-3">
-          <DeleteCharacterButton />
+          <ConfirmDeleteButton message="Удалить персонажа? Действие необратимо.">
+            Удалить персонажа
+          </ConfirmDeleteButton>
         </div>
       </form>
     </div>

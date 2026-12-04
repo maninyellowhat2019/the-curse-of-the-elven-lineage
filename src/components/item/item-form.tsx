@@ -1,0 +1,258 @@
+"use client";
+
+import { useActionState, useState, type ChangeEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { Camera, ImagePlus, X } from "lucide-react";
+import { createItemAction, updateItemAction, type ItemActionState } from "@/lib/actions/items";
+import { emptyItemInput, type ItemInput } from "@/lib/item-input";
+import { COINS, ITEM_KINDS, ITEM_RARITIES, type CoinKey, type ItemKind, type ItemRarity } from "@/lib/dnd";
+import { imageFileToDataUrl } from "@/lib/image";
+import { SubmitButton } from "@/components/form";
+
+const inputClass =
+  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <div className="mb-4">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {hint ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}
+      </div>
+      <div className="space-y-4">{children}</div>
+    </section>
+  );
+}
+
+function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <label className={`block space-y-1.5 ${className ?? ""}`}>
+      <span className="text-xs font-medium uppercase tracking-wide text-zinc-400">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+export function ItemForm({
+  initial,
+  mode,
+  itemId,
+}: {
+  initial: ItemInput;
+  mode: "create" | "edit";
+  itemId?: string;
+}) {
+  const [value, setValue] = useState<ItemInput>(initial ?? emptyItemInput());
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [state, formAction, pending] = useActionState<ItemActionState, FormData>(
+    mode === "edit" ? updateItemAction : createItemAction,
+    {},
+  );
+
+  function update<K extends keyof ItemInput>(key: K, next: ItemInput[K]) {
+    setValue((previous) => ({ ...previous, [key]: next }));
+  }
+
+  async function handleImage(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+
+    if (!file) {
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      setImageError("Выберите файл изображения.");
+      return;
+    }
+
+    try {
+      const dataUrl = await imageFileToDataUrl(file);
+      update("portraitUrl", dataUrl);
+      setImageError(null);
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : "Не удалось обработать изображение.");
+    }
+  }
+
+  return (
+    <form action={formAction} noValidate className="space-y-4">
+      <input type="hidden" name="payload" value={JSON.stringify(value)} />
+      {itemId ? <input type="hidden" name="id" value={itemId} /> : null}
+
+      {state.error ? (
+        <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {state.error}
+        </p>
+      ) : null}
+
+      <Section title="Основное" hint="Название, тип и владельца видят все участники кампании.">
+        <div className="flex flex-col gap-4 sm:flex-row">
+          <div className="flex flex-col items-start gap-2">
+            <label
+              title={value.portraitUrl ? "Сменить изображение" : "Загрузить изображение"}
+              className="group relative block size-24 shrink-0 cursor-pointer overflow-hidden rounded-2xl border border-line bg-panel-2 transition hover:border-accent/40"
+            >
+              {value.portraitUrl ? (
+                <img src={value.portraitUrl} alt="Изображение предмета" className="size-full object-cover" />
+              ) : (
+                <span className="flex size-full items-center justify-center text-zinc-600">
+                  <ImagePlus className="size-7" />
+                </span>
+              )}
+              <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/55 py-1 text-[10px] text-white">
+                <Camera className="size-3" />
+                {value.portraitUrl ? "Сменить" : "Загрузить"}
+              </span>
+              <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
+            </label>
+            {value.portraitUrl ? (
+              <button
+                type="button"
+                onClick={() => update("portraitUrl", "")}
+                className="flex items-center gap-1.5 text-xs text-zinc-500 transition hover:text-red-300"
+              >
+                <X className="size-3.5" />
+                Убрать
+              </button>
+            ) : null}
+            {imageError ? <p className="text-xs text-red-300">{imageError}</p> : null}
+          </div>
+
+          <div className="flex-1">
+            <Field label="Название предмета">
+              <input
+                type="text"
+                value={value.name}
+                maxLength={80}
+                placeholder="Например, Эликсир ночного зрения"
+                onChange={(event) => update("name", event.target.value)}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Тип">
+            <select
+              value={value.kind}
+              onChange={(event) => update("kind", event.target.value as ItemKind)}
+              className={inputClass}
+            >
+              {ITEM_KINDS.map((kind) => (
+                <option key={kind.key} value={kind.key}>
+                  {kind.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <Field label="Редкость">
+            <select
+              value={value.rarity}
+              onChange={(event) => update("rarity", event.target.value as ItemRarity)}
+              className={inputClass}
+            >
+              {ITEM_RARITIES.map((rarity) => (
+                <option key={rarity.key} value={rarity.key}>
+                  {rarity.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
+        <Field label="Владелец">
+          <input
+            type="text"
+            value={value.ownerLabel}
+            maxLength={80}
+            placeholder="Необязательно: персонаж, партия, «у торговца»…"
+            onChange={(event) => update("ownerLabel", event.target.value)}
+            className={inputClass}
+          />
+        </Field>
+        <p className="text-xs text-zinc-500">
+          Если поле пустое, строка «Владелец» не показывается в карточке предмета.
+        </p>
+      </Section>
+
+      <Section title="Вес и цена">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Вес, фнт.">
+            <input
+              type="number"
+              min={0}
+              max={99_999}
+              value={value.weight}
+              onChange={(event) => update("weight", event.target.value === "" ? 0 : Number(event.target.value))}
+              className={inputClass}
+            />
+          </Field>
+
+          <Field label="Цена">
+            <input
+              type="number"
+              min={0}
+              max={9_999_999}
+              value={value.priceAmount}
+              onChange={(event) => update("priceAmount", event.target.value === "" ? 0 : Number(event.target.value))}
+              className={inputClass}
+            />
+          </Field>
+
+          <Field label="Монета">
+            <select
+              value={value.priceCoin}
+              onChange={(event) => update("priceCoin", event.target.value as CoinKey)}
+              className={inputClass}
+            >
+              {COINS.map((coin) => (
+                <option key={coin.key} value={coin.key}>
+                  {coin.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Section>
+
+      <Section title="Описание" hint="Свойства и текст видны всем участникам кампании.">
+        <Field label="Свойства и эффект">
+          <textarea
+            value={value.properties}
+            rows={4}
+            placeholder="Что делает предмет, как настраивается, ограничения"
+            onChange={(event) => update("properties", event.target.value)}
+            className={`${inputClass} resize-y leading-relaxed`}
+          />
+        </Field>
+
+        <Field label="Описание">
+          <textarea
+            value={value.description}
+            rows={5}
+            placeholder="Внешний вид, история, где найден"
+            onChange={(event) => update("description", event.target.value)}
+            className={`${inputClass} resize-y leading-relaxed`}
+          />
+        </Field>
+      </Section>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="sm:flex-1">
+          <SubmitButton pending={pending}>
+            {pending ? "Сохраняем…" : mode === "edit" ? "Сохранить изменения" : "Создать предмет"}
+          </SubmitButton>
+        </div>
+        <Link
+          href={mode === "edit" && itemId ? `/items/${itemId}` : "/items"}
+          className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-center text-sm text-zinc-300 transition hover:border-accent/40"
+        >
+          Отмена
+        </Link>
+      </div>
+    </form>
+  );
+}

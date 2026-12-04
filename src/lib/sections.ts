@@ -28,7 +28,7 @@ export const SECTIONS: Section[] = [
     description: "Свойства, редкость и описания игровых предметов",
     icon: Package,
     inMobileNav: true,
-    status: "soon",
+    status: "ready",
   },
   {
     href: "/world",

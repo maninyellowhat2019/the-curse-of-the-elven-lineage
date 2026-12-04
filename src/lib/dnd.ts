@@ -116,6 +116,81 @@ export const COINS: ReadonlyArray<{ key: keyof Coins; label: string; title: stri
   { key: "cp", label: "ММ", title: "Медь" },
 ];
 
+export type CoinKey = keyof Coins;
+
+/** Короткие обозначения монет для цен предметов. */
+export const COIN_SHORT: Record<CoinKey, string> = {
+  pp: "пм",
+  gp: "зм",
+  ep: "эм",
+  sp: "см",
+  cp: "мм",
+};
+
+export type ItemKind =
+  | "weapon"
+  | "armor"
+  | "shield"
+  | "potion"
+  | "scroll"
+  | "ring"
+  | "wand"
+  | "rod"
+  | "staff"
+  | "tool"
+  | "gear"
+  | "treasure"
+  | "misc";
+
+export const ITEM_KINDS: ReadonlyArray<{ key: ItemKind; label: string }> = [
+  { key: "weapon", label: "Оружие" },
+  { key: "armor", label: "Броня" },
+  { key: "shield", label: "Щит" },
+  { key: "potion", label: "Зелье" },
+  { key: "scroll", label: "Свиток" },
+  { key: "ring", label: "Кольцо" },
+  { key: "wand", label: "Палочка" },
+  { key: "rod", label: "Жезл" },
+  { key: "staff", label: "Посох" },
+  { key: "tool", label: "Инструмент" },
+  { key: "gear", label: "Снаряжение" },
+  { key: "treasure", label: "Сокровище" },
+  { key: "misc", label: "Прочее" },
+];
+
+export const ITEM_KIND_KEYS: ItemKind[] = ITEM_KINDS.map((kind) => kind.key);
+
+export type ItemRarity = "common" | "uncommon" | "rare" | "veryRare" | "legendary" | "artifact" | "varies";
+
+export const ITEM_RARITIES: ReadonlyArray<{ key: ItemRarity; label: string }> = [
+  { key: "common", label: "Обычный" },
+  { key: "uncommon", label: "Необычный" },
+  { key: "rare", label: "Редкий" },
+  { key: "veryRare", label: "Очень редкий" },
+  { key: "legendary", label: "Легендарный" },
+  { key: "artifact", label: "Артефакт" },
+  { key: "varies", label: "Вариант" },
+];
+
+export const ITEM_RARITY_KEYS: ItemRarity[] = ITEM_RARITIES.map((rarity) => rarity.key);
+
+export function itemKindLabel(key: ItemKind): string {
+  return ITEM_KINDS.find((kind) => kind.key === key)?.label ?? key;
+}
+
+export function itemRarityLabel(key: ItemRarity): string {
+  return ITEM_RARITIES.find((rarity) => rarity.key === key)?.label ?? key;
+}
+
+/** Цена предмета в виде «25 зм»; пустая строка, если цена не указана. */
+export function formatItemPrice(amount: number, coin: CoinKey): string {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return "";
+  }
+
+  return `${amount} ${COIN_SHORT[coin] ?? COIN_SHORT.gp}`;
+}
+
 export function abilityModifier(score: number): number {
   return Math.floor((Number(score) - 10) / 2);
 }

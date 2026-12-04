@@ -1,0 +1,57 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { eq } from "drizzle-orm";
+import { notFound } from "next/navigation";
+import { getDb } from "@/db";
+import { items } from "@/db/schema";
+import { requireSession } from "@/lib/auth";
+import { canEditItem } from "@/lib/items";
+import { itemToInput } from "@/lib/item-input";
+import { deleteItemAction } from "@/lib/actions/items";
+import { ItemForm } from "@/components/item/item-form";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
+
+export const metadata: Metadata = { title: "Редактирование предмета" };
+
+export default async function EditItemPage({ params }: { params: Promise<{ id: string }> }) {
+  const session = await requireSession();
+
+  if (!session.campaign) {
+    notFound();
+  }
+
+  const { id } = await params;
+  const [item] = await getDb().select().from(items).where(eq(items.id, id)).limit(1);
+
+  if (!item || item.campaignId !== session.campaign.id) {
+    notFound();
+  }
+
+  if (!canEditItem({ userId: session.user.id, role: session.role }, item)) {
+    notFound();
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <Link href={`/items/${item.id}`} className="text-sm text-zinc-400 transition hover:text-zinc-200">
+          ← К предмету
+        </Link>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Редактирование: {item.name}</h1>
+      </div>
+
+      <ItemForm initial={itemToInput(item)} mode="edit" itemId={item.id} />
+
+      <form action={deleteItemAction} className="rounded-2xl border border-line bg-panel p-4">
+        <p className="text-sm font-medium">Удалить предмет</p>
+        <p className="mt-1 text-sm text-zinc-400">Карточка будет удалена без возможности восстановления.</p>
+        <input type="hidden" name="id" value={item.id} />
+        <div className="mt-3">
+          <ConfirmDeleteButton message="Удалить предмет? Действие необратимо.">
+            Удалить предмет
+          </ConfirmDeleteButton>
+        </div>
+      </form>
+    </div>
+  );
+}

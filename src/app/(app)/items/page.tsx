@@ -1,19 +1,235 @@
 import type { Metadata } from "next";
-import { SectionPlaceholder } from "@/components/section-placeholder";
+import Link from "next/link";
+import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { and, asc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { getDb } from "@/db";
+import { items } from "@/db/schema";
+import { requireSession } from "@/lib/auth";
+import { canEditItem } from "@/lib/items";
+import { deleteItemAction } from "@/lib/actions/items";
+import {
+  ITEM_KINDS,
+  ITEM_RARITIES,
+  formatItemPrice,
+  itemKindLabel,
+  itemRarityLabel,
+  type ItemKind,
+  type ItemRarity,
+} from "@/lib/dnd";
+import { ItemKindIcon } from "@/components/item/item-kind-icon";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 
 export const metadata: Metadata = { title: "Предметы" };
 
-export default function ItemsPage() {
+const inputClass =
+  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
+
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
+}
+
+export default async function ItemsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; kind?: string; rarity?: string }>;
+}) {
+  const session = await requireSession();
+
+  if (!session.campaign) {
+    return <p className="text-sm text-zinc-400">Кампания не найдена.</p>;
+  }
+
+  const params = await searchParams;
+  const query = (params.q ?? "").trim().slice(0, 80);
+  const kind = ITEM_KINDS.some((entry) => entry.key === params.kind) ? (params.kind as ItemKind) : null;
+  const rarity = ITEM_RARITIES.some((entry) => entry.key === params.rarity)
+    ? (params.rarity as ItemRarity)
+    : null;
+
+  const conditions: SQL[] = [eq(items.campaignId, session.campaign.id)];
+
+  if (query) {
+    const pattern = `%${escapeLike(query)}%`;
+    const search = or(ilike(items.name, pattern), ilike(items.ownerLabel, pattern));
+
+    if (search) {
+      conditions.push(search);
+    }
+  }
+
+  if (kind) {
+    conditions.push(eq(items.kind, kind));
+  }
+
+  if (rarity) {
+    conditions.push(eq(items.rarity, rarity));
+  }
+
+  const rows = await getDb()
+    .select({
+      id: items.id,
+      name: items.name,
+      kind: items.kind,
+      rarity: items.rarity,
+      portraitUrl: items.portraitUrl,
+      ownerLabel: items.ownerLabel,
+      weight: items.weight,
+      priceAmount: items.priceAmount,
+      priceCoin: items.priceCoin,
+      createdBy: items.createdBy,
+    })
+    .from(items)
+    .where(and(...conditions))
+    .orderBy(asc(items.name));
+
+  const filtersActive = Boolean(query || kind || rarity);
+  const viewer = { userId: session.user.id, role: session.role };
+
   return (
-    <SectionPlaceholder
-      title="Предметы"
-      description="Общий справочник игровых предметов: свойства, редкость, описание."
-      planned={[
-        "Карточка предмета: тип, редкость, свойства, вес и цена",
-        "Изображения и отметка «найдено в игре»",
-        "Поиск и фильтры по типу и редкости",
-        "Связи с персонажами и заметками",
-      ]}
-    />
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Предметы</h1>
+          <p className="mt-1 text-sm text-zinc-400">Общий справочник игровых предметов кампании.</p>
+        </div>
+
+        <Link
+          href="/items/new"
+          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90"
+        >
+          <Plus className="size-4" />
+          Новый предмет
+        </Link>
+      </div>
+
+      <form action="/items" className="rounded-2xl border border-line bg-panel p-3 sm:p-4">
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
+          <input
+            type="search"
+            name="q"
+            defaultValue={query}
+            placeholder="Поиск по названию или владельцу"
+            className={inputClass}
+          />
+
+          <select name="kind" defaultValue={kind ?? ""} className={inputClass} aria-label="Тип предмета">
+            <option value="">Все типы</option>
+            {ITEM_KINDS.map((entry) => (
+              <option key={entry.key} value={entry.key}>
+                {entry.label}
+              </option>
+            ))}
+          </select>
+
+          <select name="rarity" defaultValue={rarity ?? ""} className={inputClass} aria-label="Редкость">
+            <option value="">Любая редкость</option>
+            {ITEM_RARITIES.map((entry) => (
+              <option key={entry.key} value={entry.key}>
+                {entry.label}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+          >
+            <Search className="size-4" />
+            Найти
+          </button>
+        </div>
+
+        {filtersActive ? (
+          <Link
+            href="/items"
+            className="mt-2 inline-flex items-center gap-1.5 text-xs text-zinc-500 transition hover:text-zinc-200"
+          >
+            <X className="size-3.5" />
+            Сбросить фильтры
+          </Link>
+        ) : null}
+      </form>
+
+      {rows.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-8 text-center">
+          <p className="text-sm text-zinc-400">
+            {filtersActive ? "Ничего не найдено. Попробуйте изменить запрос." : "Предметов пока нет."}
+          </p>
+          <Link
+            href={filtersActive ? "/items" : "/items/new"}
+            className="mt-3 inline-block text-sm font-medium text-accent hover:underline"
+          >
+            {filtersActive ? "Сбросить фильтры" : "Добавить первый предмет"}
+          </Link>
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {rows.map((item) => {
+            const editable = canEditItem(viewer, item);
+            const meta = [
+              item.weight > 0 ? `${item.weight} фнт.` : "",
+              formatItemPrice(item.priceAmount, item.priceCoin),
+            ]
+              .filter(Boolean)
+              .join(" · ");
+
+            return (
+              <div key={item.id} className="relative">
+                <Link
+                  href={`/items/${item.id}`}
+                  className={`flex items-start gap-3 rounded-2xl border border-line bg-panel p-3 transition hover:border-accent/40 hover:bg-panel-2 ${
+                    editable ? "pr-24" : ""
+                  }`}
+                >
+                  <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-panel-2">
+                    {item.portraitUrl ? (
+                      <img src={item.portraitUrl} alt={item.name} className="size-full object-cover" />
+                    ) : (
+                      <ItemKindIcon kind={item.kind} className="size-6 text-zinc-600" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{item.name}</p>
+                    <p className="truncate text-sm text-zinc-400">
+                      {itemKindLabel(item.kind)} · {itemRarityLabel(item.rarity)}
+                    </p>
+                    {item.ownerLabel ? (
+                      <p className="mt-0.5 truncate text-xs text-zinc-500">Владелец: {item.ownerLabel}</p>
+                    ) : null}
+                    {meta ? <p className="mt-0.5 truncate text-xs text-zinc-500">{meta}</p> : null}
+                  </div>
+                </Link>
+
+                {editable ? (
+                  <div className="absolute right-2 top-2 flex gap-1">
+                    <Link
+                      href={`/items/${item.id}/edit`}
+                      title="Редактировать"
+                      aria-label="Редактировать"
+                      className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-accent/40 hover:text-accent"
+                    >
+                      <Pencil className="size-4" />
+                    </Link>
+
+                    <form action={deleteItemAction}>
+                      <input type="hidden" name="id" value={item.id} />
+                      <ConfirmDeleteButton
+                        message="Удалить предмет? Действие необратимо."
+                        title="Удалить предмет"
+                        ariaLabel="Удалить предмет"
+                        className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-red-500/40 hover:text-red-300"
+                      >
+                        <Trash2 className="size-4" />
+                      </ConfirmDeleteButton>
+                    </form>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

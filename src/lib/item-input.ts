@@ -1,0 +1,109 @@
+import type { Item } from "@/db/schema";
+import {
+  COIN_SHORT,
+  ITEM_KIND_KEYS,
+  ITEM_RARITY_KEYS,
+  type CoinKey,
+  type ItemKind,
+  type ItemRarity,
+} from "./dnd";
+
+export type ItemInput = {
+  name: string;
+  kind: ItemKind;
+  rarity: ItemRarity;
+  ownerLabel: string;
+  weight: number;
+  priceAmount: number;
+  priceCoin: CoinKey;
+  properties: string;
+  description: string;
+  portraitUrl: string;
+};
+
+export const MAX_ITEM_IMAGE_LENGTH = 900_000;
+
+const NAME_LIMIT = 80;
+const OWNER_LIMIT = 80;
+const TEXT_LIMIT = 20_000;
+
+const COIN_KEYS = Object.keys(COIN_SHORT) as CoinKey[];
+
+type ParseResult = { ok: true; value: ItemInput } | { ok: false; error: string };
+
+function asString(value: unknown, max = 120): string {
+  return typeof value === "string" ? value.slice(0, max) : "";
+}
+
+function asInt(value: unknown, fallback: number, min: number, max: number): number {
+  const parsed = typeof value === "number" ? value : Number.parseInt(String(value ?? ""), 10);
+
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+
+  return Math.min(max, Math.max(min, Math.trunc(parsed)));
+}
+
+export function emptyItemInput(): ItemInput {
+  return {
+    name: "",
+    kind: "misc",
+    rarity: "common",
+    ownerLabel: "",
+    weight: 0,
+    priceAmount: 0,
+    priceCoin: "gp",
+    properties: "",
+    description: "",
+    portraitUrl: "",
+  };
+}
+
+export function parseItemInput(raw: unknown): ParseResult {
+  if (!raw || typeof raw !== "object") {
+    return { ok: false, error: "Некорректные данные предмета." };
+  }
+
+  const source = raw as Record<string, unknown>;
+  const name = asString(source.name, NAME_LIMIT).trim();
+
+  if (!name) {
+    return { ok: false, error: "Укажите название предмета." };
+  }
+
+  const portraitUrl = asString(source.portraitUrl, MAX_ITEM_IMAGE_LENGTH);
+
+  return {
+    ok: true,
+    value: {
+      name,
+      kind: ITEM_KIND_KEYS.includes(source.kind as ItemKind) ? (source.kind as ItemKind) : "misc",
+      rarity: ITEM_RARITY_KEYS.includes(source.rarity as ItemRarity)
+        ? (source.rarity as ItemRarity)
+        : "common",
+      ownerLabel: asString(source.ownerLabel, OWNER_LIMIT).trim(),
+      weight: asInt(source.weight, 0, 0, 99_999),
+      priceAmount: asInt(source.priceAmount, 0, 0, 9_999_999),
+      priceCoin: COIN_KEYS.includes(source.priceCoin as CoinKey) ? (source.priceCoin as CoinKey) : "gp",
+      properties: asString(source.properties, TEXT_LIMIT),
+      description: asString(source.description, TEXT_LIMIT),
+      portraitUrl: portraitUrl.startsWith("data:image/") ? portraitUrl : "",
+    },
+  };
+}
+
+export function itemToInput(item: Item): ItemInput {
+  return {
+    name: item.name,
+    kind: item.kind,
+    rarity: item.rarity,
+    ownerLabel: item.ownerLabel,
+    weight: item.weight,
+    priceAmount: item.priceAmount,
+    priceCoin: item.priceCoin,
+    properties: item.properties,
+    description: item.description,
+    portraitUrl: item.portraitUrl,
+  };
+}

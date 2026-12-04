@@ -13,8 +13,11 @@ import type {
   Abilities,
   AbilityKey,
   Attack,
+  CoinKey,
   Coins,
   EntityKind,
+  ItemKind,
+  ItemRarity,
   SkillRanks,
   Spell,
 } from "../lib/dnd";
@@ -133,3 +136,39 @@ export type User = typeof users.$inferSelect;
 export type Campaign = typeof campaigns.$inferSelect;
 export type Membership = typeof memberships.$inferSelect;
 export type Character = typeof characters.$inferSelect;
+
+export const items = pgTable(
+  "items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    /** Автор карточки: он и мастер могут её править. */
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+
+    name: text("name").notNull(),
+    kind: text("kind").$type<ItemKind>().notNull().default("misc"),
+    rarity: text("rarity").$type<ItemRarity>().notNull().default("common"),
+    /** Свойства, эффекты и правила предмета. */
+    properties: text("properties").notNull().default(""),
+    description: text("description").notNull().default(""),
+    weight: integer("weight").notNull().default(0),
+    priceAmount: integer("price_amount").notNull().default(0),
+    priceCoin: text("price_coin").$type<CoinKey>().notNull().default("gp"),
+    portraitUrl: text("portrait_url").notNull().default(""),
+    /** Свободный текст: «Партия», имя персонажа и т. п. Пусто — строка не показывается. */
+    ownerLabel: text("owner_label").notNull().default(""),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("items_campaign_idx").on(table.campaignId),
+    index("items_author_idx").on(table.createdBy),
+  ],
+);
+
+export type Item = typeof items.$inferSelect;
