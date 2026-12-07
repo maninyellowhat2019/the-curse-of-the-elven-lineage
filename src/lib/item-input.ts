@@ -12,7 +12,8 @@ export type ItemInput = {
   name: string;
   kind: ItemKind;
   rarity: ItemRarity;
-  ownerLabel: string;
+  /** id персонажа-владельца; пустая строка — не указан. */
+  ownerCharacterId: string;
   weight: number;
   priceAmount: number;
   priceCoin: CoinKey;
@@ -24,8 +25,9 @@ export type ItemInput = {
 export const MAX_ITEM_IMAGE_LENGTH = 900_000;
 
 const NAME_LIMIT = 80;
-const OWNER_LIMIT = 80;
 const TEXT_LIMIT = 5_000;
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const COIN_KEYS = Object.keys(COIN_SHORT) as CoinKey[];
 
@@ -50,7 +52,7 @@ export function emptyItemInput(): ItemInput {
     name: "",
     kind: "misc",
     rarity: "common",
-    ownerLabel: "",
+    ownerCharacterId: "",
     weight: 0,
     priceAmount: 0,
     priceCoin: "gp",
@@ -78,6 +80,9 @@ export function parseItemInput(raw: unknown): ParseResult {
     return { ok: false, error: "Изображение слишком большое. Попробуйте другую картинку." };
   }
 
+  const ownerSource = typeof source.ownerCharacterId === "string" ? source.ownerCharacterId.trim() : "";
+  const ownerCharacterId = UUID_PATTERN.test(ownerSource) ? ownerSource : "";
+
   return {
     ok: true,
     value: {
@@ -86,7 +91,7 @@ export function parseItemInput(raw: unknown): ParseResult {
       rarity: ITEM_RARITY_KEYS.includes(source.rarity as ItemRarity)
         ? (source.rarity as ItemRarity)
         : "common",
-      ownerLabel: asString(source.ownerLabel, OWNER_LIMIT).trim(),
+      ownerCharacterId,
       weight: asInt(source.weight, 0, 0, 99_999),
       priceAmount: asInt(source.priceAmount, 0, 0, 9_999_999),
       priceCoin: COIN_KEYS.includes(source.priceCoin as CoinKey) ? (source.priceCoin as CoinKey) : "gp",
@@ -102,7 +107,7 @@ export function itemToInput(item: Item): ItemInput {
     name: item.name,
     kind: item.kind,
     rarity: item.rarity,
-    ownerLabel: item.ownerLabel,
+    ownerCharacterId: item.ownerCharacterId ?? "",
     weight: item.weight,
     priceAmount: item.priceAmount,
     priceCoin: item.priceCoin,

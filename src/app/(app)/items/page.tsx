@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { and, asc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
-import { items } from "@/db/schema";
+import { characters, items } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { canEditItem } from "@/lib/items";
 import { deleteItemAction } from "@/lib/actions/items";
@@ -46,11 +46,18 @@ export default async function ItemsPage({
     ? (params.rarity as ItemRarity)
     : null;
 
+  const viewer = { userId: session.user.id, role: session.role };
   const conditions: SQL[] = [eq(items.campaignId, session.campaign.id)];
 
   if (query) {
     const pattern = `%${escapeLike(query)}%`;
-    const search = or(ilike(items.name, pattern), ilike(items.ownerLabel, pattern));
+    const search = or(
+      ilike(items.name, pattern),
+      and(
+        ilike(characters.name, pattern),
+        or(eq(characters.isHidden, false), eq(characters.ownerId, session.user.id)),
+      ),
+    );
 
     if (search) {
       conditions.push(search);
@@ -72,18 +79,21 @@ export default async function ItemsPage({
       kind: items.kind,
       rarity: items.rarity,
       portraitUrl: items.portraitUrl,
-      ownerLabel: items.ownerLabel,
+      ownerCharacterId: items.ownerCharacterId,
+      ownerName: characters.name,
+      ownerId: characters.ownerId,
+      ownerHidden: characters.isHidden,
       weight: items.weight,
       priceAmount: items.priceAmount,
       priceCoin: items.priceCoin,
       createdBy: items.createdBy,
     })
     .from(items)
+    .leftJoin(characters, eq(items.ownerCharacterId, characters.id))
     .where(and(...conditions))
     .orderBy(asc(items.name));
 
   const filtersActive = Boolean(query || kind || rarity);
-  const viewer = { userId: session.user.id, role: session.role };
 
   return (
     <div className="space-y-6">
@@ -166,6 +176,11 @@ export default async function ItemsPage({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map((item) => {
             const editable = canEditItem(viewer, item);
+            const ownerVisible = Boolean(
+              item.ownerCharacterId &&
+                item.ownerName &&
+                (item.ownerHidden === false || item.ownerId === session.user.id),
+            );
             const meta = [
               item.weight > 0 ? `${item.weight} фнт.` : "",
               formatItemPrice(item.priceAmount, item.priceCoin),
@@ -194,8 +209,8 @@ export default async function ItemsPage({
                     <p className="truncate text-sm text-zinc-400">
                       {itemKindLabel(item.kind)} · {itemRarityLabel(item.rarity)}
                     </p>
-                    {item.ownerLabel ? (
-                      <p className="mt-0.5 truncate text-xs text-zinc-500">Владелец: {item.ownerLabel}</p>
+                    {ownerVisible ? (
+                      <p className="mt-0.5 truncate text-xs text-zinc-500">Владелец: {item.ownerName}</p>
                     ) : null}
                     {meta ? <p className="mt-0.5 truncate text-xs text-zinc-500">{meta}</p> : null}
                   </div>

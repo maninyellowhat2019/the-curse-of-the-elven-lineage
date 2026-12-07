@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { Pencil, Scale, Coins, UserRound } from "lucide-react";
 import { getDb } from "@/db";
-import { items } from "@/db/schema";
+import { characters, items } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { canEditItem } from "@/lib/items";
+import { canViewCharacter } from "@/lib/characters";
 import { deleteItemAction } from "@/lib/actions/items";
 import { formatItemPrice, itemKindLabel, itemRarityLabel, type ItemRarity } from "@/lib/dnd";
 import { ItemKindIcon } from "@/components/item/item-kind-icon";
@@ -41,13 +42,22 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   }
 
   const { id } = await params;
-  const [item] = await getDb().select().from(items).where(eq(items.id, id)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(items)
+    .leftJoin(characters, eq(items.ownerCharacterId, characters.id))
+    .where(eq(items.id, id))
+    .limit(1);
+  const item = row?.items;
+  const owner = row?.characters;
 
   if (!item || item.campaignId !== session.campaign.id) {
     notFound();
   }
 
-  const editable = canEditItem({ userId: session.user.id, role: session.role }, item);
+  const viewer = { userId: session.user.id, role: session.role };
+  const editable = canEditItem(viewer, item);
+  const visibleOwner = owner && canViewCharacter(viewer, owner) ? owner : null;
   const price = formatItemPrice(item.priceAmount, item.priceCoin);
   const hasText = Boolean(item.properties.trim() || item.description.trim());
 
@@ -103,10 +113,16 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           </div>
 
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-zinc-400">
-            {item.ownerLabel ? (
+            {visibleOwner ? (
               <span className="inline-flex items-center gap-1.5">
                 <UserRound className="size-4 text-zinc-500" />
-                Владелец: <span className="text-zinc-200">{item.ownerLabel}</span>
+                Владелец:{" "}
+                <Link
+                  href={`/characters/${visibleOwner.id}`}
+                  className="text-zinc-200 transition hover:text-accent"
+                >
+                  {visibleOwner.name}
+                </Link>
               </span>
             ) : null}
             {item.weight > 0 ? (

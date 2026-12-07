@@ -11,7 +11,10 @@ export function isCharacterOwner(viewer: Viewer, character: Pick<Character, "own
  * Скрытый персонаж не виден никому, кроме владельца, — включая мастера.
  * Остальные видят хотя бы общую карточку.
  */
-export function canViewCharacter(viewer: Viewer, character: Character): boolean {
+export function canViewCharacter(
+  viewer: Viewer,
+  character: Pick<Character, "ownerId" | "isHidden">,
+): boolean {
   if (isCharacterOwner(viewer, character)) {
     return true;
   }

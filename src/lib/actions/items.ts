@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { items } from "@/db/schema";
+import { characters, items } from "@/db/schema";
 import { canEditItem } from "@/lib/items";
+import { canViewCharacter } from "@/lib/characters";
 import { parseItemInput } from "@/lib/item-input";
-import { requireSession } from "@/lib/auth";
+import { requireSession, type Session } from "@/lib/auth";
 
 export type ItemActionState = { error?: string };
 
@@ -23,6 +24,36 @@ function readPayload(formData: FormData): unknown {
   } catch {
     return null;
   }
+}
+
+/**
+ * Новый владелец должен быть видимым персонажем этой кампании.
+ * Уже стоящего владельца можно оставить, даже если персонажа скрыли.
+ */
+async function ownerError(
+  session: Session,
+  ownerCharacterId: string,
+  keepId?: string | null,
+): Promise<string | null> {
+  if (!ownerCharacterId || !session.campaign || ownerCharacterId === keepId) {
+    return null;
+  }
+
+  const [character] = await getDb()
+    .select({ campaignId: characters.campaignId, ownerId: characters.ownerId, isHidden: characters.isHidden })
+    .from(characters)
+    .where(eq(characters.id, ownerCharacterId))
+    .limit(1);
+
+  if (
+    !character ||
+    character.campaignId !== session.campaign.id ||
+    !canViewCharacter({ userId: session.user.id, role: session.role }, character)
+  ) {
+    return "Выбранный персонаж недоступен.";
+  }
+
+  return null;
 }
 
 export async function createItemAction(
@@ -41,12 +72,19 @@ export async function createItemAction(
     return { error: parsed.error };
   }
 
+  const ownerProblem = await ownerError(session, parsed.value.ownerCharacterId);
+
+  if (ownerProblem) {
+    return { error: ownerProblem };
+  }
+
   const [created] = await getDb()
     .insert(items)
     .values({
       campaignId: session.campaign.id,
       createdBy: session.user.id,
       ...parsed.value,
+      ownerCharacterId: parsed.value.ownerCharacterId || null,
     })
     .returning({ id: items.id });
 
@@ -77,9 +115,23 @@ export async function updateItemAction(
     return { error: "Нет прав на редактирование этого предмета." };
   }
 
+  const ownerProblem = await ownerError(
+    session,
+    parsed.value.ownerCharacterId,
+    existing.ownerCharacterId,
+  );
+
+  if (ownerProblem) {
+    return { error: ownerProblem };
+  }
+
   await db
     .update(items)
-    .set({ ...parsed.value, updatedAt: new Date() })
+    .set({
+      ...parsed.value,
+      ownerCharacterId: parsed.value.ownerCharacterId || null,
+      updatedAt: new Date(),
+    })
     .where(eq(items.id, id));
 
   revalidatePath("/items");

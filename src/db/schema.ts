@@ -159,8 +159,10 @@ export const items = pgTable(
     priceAmount: integer("price_amount").notNull().default(0),
     priceCoin: text("price_coin").$type<CoinKey>().notNull().default("gp"),
     portraitUrl: text("portrait_url").notNull().default(""),
-    /** Свободный текст: «Партия», имя персонажа и т. п. Пусто — строка не показывается. */
-    ownerLabel: text("owner_label").notNull().default(""),
+    /** Владелец-персонаж. Пусто — владелец не указан. При удалении персонажа очищается. */
+    ownerCharacterId: uuid("owner_character_id").references(() => characters.id, {
+      onDelete: "set null",
+    }),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -168,6 +170,7 @@ export const items = pgTable(
   (table) => [
     index("items_campaign_idx").on(table.campaignId),
     index("items_author_idx").on(table.createdBy),
+    index("items_owner_character_idx").on(table.ownerCharacterId),
   ],
 );
 

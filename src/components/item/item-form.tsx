@@ -7,6 +7,7 @@ import { createItemAction, updateItemAction, type ItemActionState } from "@/lib/
 import { emptyItemInput, type ItemInput } from "@/lib/item-input";
 import { COINS, ITEM_KINDS, ITEM_RARITIES, type CoinKey, type ItemKind, type ItemRarity } from "@/lib/dnd";
 import { imageFileToDataUrl } from "@/lib/image";
+import { CharacterPicker, type CharacterOption } from "@/components/item/character-picker";
 import { SubmitButton } from "@/components/form";
 
 const inputClass =
@@ -37,10 +38,12 @@ export function ItemForm({
   initial,
   mode,
   itemId,
+  characterOptions,
 }: {
   initial: ItemInput;
   mode: "create" | "edit";
   itemId?: string;
+  characterOptions: CharacterOption[];
 }) {
   const [value, setValue] = useState<ItemInput>(initial ?? emptyItemInput());
   const [imageError, setImageError] = useState<string | null>(null);
@@ -164,17 +167,14 @@ export function ItemForm({
         </div>
 
         <Field label="Владелец">
-          <input
-            type="text"
-            value={value.ownerLabel}
-            maxLength={80}
-            placeholder="Необязательно: персонаж, партия, «у торговца»…"
-            onChange={(event) => update("ownerLabel", event.target.value)}
-            className={inputClass}
+          <CharacterPicker
+            value={value.ownerCharacterId}
+            options={characterOptions}
+            onChange={(next) => update("ownerCharacterId", next)}
           />
         </Field>
         <p className="text-xs text-zinc-500">
-          Если поле пустое, строка «Владелец» не показывается в карточке предмета.
+          Владелец — персонаж этой кампании. Скрытые персонажи в списке не показываются.
         </p>
       </Section>
 

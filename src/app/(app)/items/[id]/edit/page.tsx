@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { items } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
-import { canEditItem } from "@/lib/items";
+import { canEditItem, loadCharacterOptions } from "@/lib/items";
 import { itemToInput } from "@/lib/item-input";
 import { deleteItemAction } from "@/lib/actions/items";
 import { ItemForm } from "@/components/item/item-form";
@@ -31,6 +31,11 @@ export default async function EditItemPage({ params }: { params: Promise<{ id: s
     notFound();
   }
 
+  const characterOptions = await loadCharacterOptions(session.campaign.id, {
+    userId: session.user.id,
+    role: session.role,
+  });
+
   return (
     <div className="space-y-5">
       <div>
@@ -40,7 +45,12 @@ export default async function EditItemPage({ params }: { params: Promise<{ id: s
         <h1 className="mt-2 text-2xl font-semibold tracking-tight">Редактирование: {item.name}</h1>
       </div>
 
-      <ItemForm initial={itemToInput(item)} mode="edit" itemId={item.id} />
+      <ItemForm
+        initial={itemToInput(item)}
+        mode="edit"
+        itemId={item.id}
+        characterOptions={characterOptions}
+      />
 
       <form action={deleteItemAction} className="rounded-2xl border border-line bg-panel p-4">
         <p className="text-sm font-medium">Удалить предмет</p>
