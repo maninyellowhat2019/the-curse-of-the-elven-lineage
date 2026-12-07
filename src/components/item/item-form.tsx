@@ -223,6 +223,7 @@ export function ItemForm({
           <textarea
             value={value.properties}
             rows={4}
+            maxLength={5000}
             placeholder="Что делает предмет, как настраивается, ограничения"
             onChange={(event) => update("properties", event.target.value)}
             className={`${inputClass} resize-y leading-relaxed`}
@@ -233,6 +234,7 @@ export function ItemForm({
           <textarea
             value={value.description}
             rows={5}
+            maxLength={5000}
             placeholder="Внешний вид, история, где найден"
             onChange={(event) => update("description", event.target.value)}
             className={`${inputClass} resize-y leading-relaxed`}

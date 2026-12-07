@@ -205,7 +205,11 @@ export function parseCharacterInput(raw: unknown): ParseResult {
     pp: asInt(coinsSource.pp, 0, 0, 9_999_999),
   };
 
-  const portraitUrl = asString(source.portraitUrl, MAX_PORTRAIT_LENGTH);
+  const portraitSource = typeof source.portraitUrl === "string" ? source.portraitUrl : "";
+
+  if (portraitSource.length > MAX_PORTRAIT_LENGTH) {
+    return { ok: false, error: "Изображение слишком большое. Попробуйте другую картинку." };
+  }
 
   return {
     ok: true,
@@ -221,7 +225,7 @@ export function parseCharacterInput(raw: unknown): ParseResult {
       background: asString(source.background, 80),
       alignment: asString(source.alignment, 60),
       experience: asInt(source.experience, 0, 0, 999_999),
-      portraitUrl: portraitUrl.startsWith("data:image/") ? portraitUrl : "",
+      portraitUrl: portraitSource.startsWith("data:image/") ? portraitSource : "",
       bio: asString(source.bio, TEXT_LIMIT),
       abilities,
       saveProfs,

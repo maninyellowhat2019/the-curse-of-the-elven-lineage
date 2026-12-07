@@ -25,7 +25,7 @@ export const MAX_ITEM_IMAGE_LENGTH = 900_000;
 
 const NAME_LIMIT = 80;
 const OWNER_LIMIT = 80;
-const TEXT_LIMIT = 20_000;
+const TEXT_LIMIT = 5_000;
 
 const COIN_KEYS = Object.keys(COIN_SHORT) as CoinKey[];
 
@@ -72,7 +72,11 @@ export function parseItemInput(raw: unknown): ParseResult {
     return { ok: false, error: "Укажите название предмета." };
   }
 
-  const portraitUrl = asString(source.portraitUrl, MAX_ITEM_IMAGE_LENGTH);
+  const portraitSource = typeof source.portraitUrl === "string" ? source.portraitUrl : "";
+
+  if (portraitSource.length > MAX_ITEM_IMAGE_LENGTH) {
+    return { ok: false, error: "Изображение слишком большое. Попробуйте другую картинку." };
+  }
 
   return {
     ok: true,
@@ -88,7 +92,7 @@ export function parseItemInput(raw: unknown): ParseResult {
       priceCoin: COIN_KEYS.includes(source.priceCoin as CoinKey) ? (source.priceCoin as CoinKey) : "gp",
       properties: asString(source.properties, TEXT_LIMIT),
       description: asString(source.description, TEXT_LIMIT),
-      portraitUrl: portraitUrl.startsWith("data:image/") ? portraitUrl : "",
+      portraitUrl: portraitSource.startsWith("data:image/") ? portraitSource : "",
     },
   };
 }
