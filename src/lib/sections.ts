@@ -44,7 +44,7 @@ export const SECTIONS: Section[] = [
     description: "Личные записи и заметки, открытые для группы",
     icon: BookOpen,
     inMobileNav: true,
-    status: "soon",
+    status: "ready",
   },
   {
     href: "/calendar",

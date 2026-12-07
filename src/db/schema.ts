@@ -175,3 +175,32 @@ export const items = pgTable(
 );
 
 export type Item = typeof items.$inferSelect;
+
+export const notes = pgTable(
+  "notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    /** Создатель и владелец заметки. Только он видит личную и может её менять. */
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    /** Публичная заметка видна всей кампании, личная — только создателю. */
+    isPublic: boolean("is_public").notNull().default(false),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("notes_campaign_idx").on(table.campaignId),
+    index("notes_author_idx").on(table.createdBy),
+    index("notes_campaign_public_idx").on(table.campaignId, table.isPublic),
+  ],
+);
+
+export type Note = typeof notes.$inferSelect;
