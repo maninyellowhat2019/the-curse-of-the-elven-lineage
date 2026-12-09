@@ -1,28 +1,152 @@
 @import "tailwindcss";
 
+/* The dark editorial folio — single theme, shared by every route. */
 @theme {
-  --color-surface: #0a0c11;
-  --color-panel: #10131a;
-  --color-panel-2: #151923;
-  --color-line: #232936;
-  --color-accent: #e0a84e;
-  --color-accent-soft: #2a2113;
-  --font-sans: "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --color-surface: #0c1310;
+  --color-panel: #121b16;
+  --color-panel-2: #18241d;
+  --color-line: #2a3a30;
+  --color-ink: #ede4ce;
+  --color-muted: #a8a48f;
+  --color-accent: #c9a85c;
+  --color-accent-soft: #29271a;
+  --color-accent-2: #5e8c6a;
+  --color-patina-ink: #a0c3a5;
+  --color-danger: #b4472f;
+  --color-danger-ink: #e89a85;
+  --color-rarity-rare: #93b4bb;
+  --color-rarity-very-rare: #b8a4c5;
+  --color-rarity-artifact: #d3a08d;
+
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+
+  /* Legacy utilities for routes not yet migrated to semantic classes. */
+  --color-zinc-100: #ede4ce;
+  --color-zinc-200: #ede4ce;
+  --color-zinc-300: #d8d1bd;
+  --color-zinc-400: #a8a48f;
+  --color-zinc-500: #a8a48f;
+  --color-zinc-600: #969581;
+  --color-zinc-700: #858574;
+  --color-zinc-950: #0c1310;
+  --color-red-300: #e89a85;
+  --color-red-500: #b4472f;
+  --color-emerald-200: #b7d0b9;
+  --color-emerald-300: #a0c3a5;
+  --color-emerald-400: #8eb49a;
+  --color-emerald-500: #5e8c6a;
+  --color-amber-200: #e2c98a;
+  --color-amber-300: #c9a85c;
+  --color-amber-500: #c9a85c;
 }
 
-html {
-  color-scheme: dark;
+@theme inline {
+  --font-sans: var(--font-folio-body, "Golos Text"), "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-folio-heading, "Cormorant Garamond"), Georgia, "Times New Roman", serif;
 }
 
-body {
-  min-height: 100dvh;
-  background-color: var(--color-surface);
-  background-image: radial-gradient(60rem 30rem at 50% -10%, rgba(224, 168, 78, 0.08), transparent 70%);
-  color: #e6e8ee;
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-folio-body, "Golos Text"), "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-folio-heading, "Cormorant Garamond"), Georgia, "Times New Roman", serif;
+  }
+
+  ::selection {
+    color: var(--color-ink);
+    background-color: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface));
+  }
 }
 
-::selection {
-  background-color: rgba(224, 168, 78, 0.3);
+@layer components {
+  /* Print-catalog corner marks. No layout space or hit area is added. */
+  .folio-frame {
+    position: relative;
+  }
+
+  .folio-frame::before {
+    --corner: color-mix(in srgb, var(--color-accent) 58%, var(--color-line));
+    position: absolute;
+    inset: 3px;
+    content: "";
+    pointer-events: none;
+    background:
+      linear-gradient(var(--corner), var(--corner)) left top / 9px 1px,
+      linear-gradient(var(--corner), var(--corner)) left top / 1px 9px,
+      linear-gradient(var(--corner), var(--corner)) right top / 9px 1px,
+      linear-gradient(var(--corner), var(--corner)) right top / 1px 9px,
+      linear-gradient(var(--corner), var(--corner)) left bottom / 9px 1px,
+      linear-gradient(var(--corner), var(--corner)) left bottom / 1px 9px,
+      linear-gradient(var(--corner), var(--corner)) right bottom / 9px 1px,
+      linear-gradient(var(--corner), var(--corner)) right bottom / 1px 9px;
+    background-repeat: no-repeat;
+  }
+
+  .folio-section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+
+  .folio-section-title::before {
+    content: "";
+    flex: none;
+    width: 0.8rem;
+    height: 0.8rem;
+    background-color: var(--color-accent);
+    clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  }
+
+  .folio-section-title::after {
+    content: "";
+    flex: 1 1 1.5rem;
+    min-width: 0.5rem;
+    height: 1px;
+    background: var(--color-line);
+  }
+
+  .folio-portrait {
+    box-shadow: inset 0 0 0 2px var(--color-panel);
+  }
+
+  .folio-nav-active {
+    box-shadow: inset 2px 0 0 var(--color-accent);
+  }
+
+  /* Only desktop backgrounds are textured. No extra asset or network request. */
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+    body, .folio-frame {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='grain' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)' opacity='.04'/%3E%3C/svg%3E");
+    }
+  }
+}
+
+/* Unlayered so a legacy outline-none utility cannot hide keyboard focus. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+  }
 }

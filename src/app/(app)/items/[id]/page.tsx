@@ -16,19 +16,19 @@ import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 export const metadata: Metadata = { title: "Предмет" };
 
 const RARITY_CLASS: Record<ItemRarity, string> = {
-  common: "border-line bg-panel-2 text-zinc-300",
-  uncommon: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-  rare: "border-sky-500/30 bg-sky-500/10 text-sky-300",
-  veryRare: "border-violet-500/30 bg-violet-500/10 text-violet-300",
-  legendary: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-  artifact: "border-rose-500/30 bg-rose-500/10 text-rose-300",
-  varies: "border-line bg-panel-2 text-zinc-300",
+  common: "border-line bg-panel-2 text-ink",
+  uncommon: "border-accent-2/30 bg-accent-2/10 text-patina-ink",
+  rare: "border-rarity-rare/35 bg-rarity-rare/10 text-rarity-rare",
+  veryRare: "border-rarity-very-rare/35 bg-rarity-very-rare/10 text-rarity-very-rare",
+  legendary: "border-accent/40 bg-accent-soft text-accent",
+  artifact: "border-rarity-artifact/35 bg-rarity-artifact/10 text-rarity-artifact",
+  varies: "border-line bg-panel-2 text-ink",
 };
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">{title}</h2>
+    <section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <h2 className="folio-section-title mb-3 font-serif text-xl font-semibold uppercase tracking-wider text-ink">{title}</h2>
       {children}
     </section>
   );
@@ -64,7 +64,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href="/items" className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link href="/items" className="text-sm text-muted transition hover:text-ink">
           ← Предметы
         </Link>
 
@@ -72,7 +72,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           <div className="flex gap-2">
             <Link
               href={`/items/${item.id}/edit`}
-              className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+              className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink transition hover:border-accent/40"
             >
               <Pencil className="size-4" />
               Редактировать
@@ -82,7 +82,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               <input type="hidden" name="id" value={item.id} />
               <ConfirmDeleteButton
                 message="Удалить предмет? Действие необратимо."
-                className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300 transition hover:bg-red-500/20"
+                className="inline-flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink transition hover:bg-danger/20"
               >
                 Удалить
               </ConfirmDeleteButton>
@@ -91,20 +91,20 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         ) : null}
       </div>
 
-      <header className="flex flex-col gap-4 rounded-2xl border border-line bg-panel p-4 sm:flex-row sm:p-5">
-        <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-line bg-panel-2">
+      <header className="folio-frame flex flex-col gap-4 rounded-2xl border border-line bg-panel p-4 sm:flex-row sm:p-5">
+        <div className="folio-portrait flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-accent/40 bg-panel-2">
           {item.portraitUrl ? (
             <img src={item.portraitUrl} alt={item.name} className="size-full object-cover" />
           ) : (
-            <ItemKindIcon kind={item.kind} className="size-10 text-zinc-600" />
+            <ItemKindIcon kind={item.kind} className="size-10 text-accent" />
           )}
         </div>
 
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{item.name}</h1>
+          <h1 className="min-w-0 break-words font-serif text-3xl font-semibold tracking-normal sm:text-4xl">{item.name}</h1>
 
           <div className="mt-2 flex flex-wrap gap-2">
-            <span className="rounded-lg border border-line bg-panel-2 px-2 py-1 text-xs text-zinc-300">
+            <span className="rounded-lg border border-line bg-panel-2 px-2 py-1 text-xs text-ink">
               {itemKindLabel(item.kind)}
             </span>
             <span className={`rounded-lg border px-2 py-1 text-xs ${RARITY_CLASS[item.rarity]}`}>
@@ -112,14 +112,14 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             </span>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-zinc-400">
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted">
             {visibleOwner ? (
               <span className="inline-flex items-center gap-1.5">
-                <UserRound className="size-4 text-zinc-500" />
+                <UserRound className="size-4 text-muted" />
                 Владелец:{" "}
                 <Link
                   href={`/characters/${visibleOwner.id}`}
-                  className="text-zinc-200 transition hover:text-accent"
+                  className="text-ink transition hover:text-accent"
                 >
                   {visibleOwner.name}
                 </Link>
@@ -127,13 +127,13 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             ) : null}
             {item.weight > 0 ? (
               <span className="inline-flex items-center gap-1.5">
-                <Scale className="size-4 text-zinc-500" />
+                <Scale className="size-4 text-muted" />
                 {item.weight} фнт.
               </span>
             ) : null}
             {price ? (
               <span className="inline-flex items-center gap-1.5">
-                <Coins className="size-4 text-zinc-500" />
+                <Coins className="size-4 text-muted" />
                 {price}
               </span>
             ) : null}
@@ -143,18 +143,18 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
       {item.properties.trim() ? (
         <Block title="Свойства и эффект">
-          <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-300">{item.properties}</p>
+          <p className="whitespace-pre-line text-sm leading-relaxed text-ink">{item.properties}</p>
         </Block>
       ) : null}
 
       {item.description.trim() ? (
         <Block title="Описание">
-          <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-300">{item.description}</p>
+          <p className="whitespace-pre-line text-sm leading-relaxed text-ink">{item.description}</p>
         </Block>
       ) : null}
 
       {!hasText ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-4 text-sm text-zinc-500">
+        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-4 text-sm text-muted">
           Описание пока не заполнено.
         </div>
       ) : null}

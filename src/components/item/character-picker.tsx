@@ -6,7 +6,7 @@ import { Check, Search, UserRound, X } from "lucide-react";
 export type CharacterOption = { id: string; name: string; kind: "PC" | "NPC" };
 
 const inputClass =
-  "w-full rounded-xl border border-line bg-panel-2 py-2 pl-9 pr-9 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
+  "w-full rounded-xl border border-line bg-panel-2 py-2 pl-9 pr-9 text-sm text-ink outline-none transition placeholder:text-muted focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
 
 export function CharacterPicker({
   value,
@@ -58,7 +58,7 @@ export function CharacterPicker({
   return (
     <div className="relative" onBlur={handleBlur}>
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
         <input
           type="text"
           role="combobox"
@@ -85,7 +85,7 @@ export function CharacterPicker({
             aria-label="Убрать владельца"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => choose("")}
-            className="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-zinc-500 transition hover:bg-panel hover:text-zinc-200"
+            className="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted transition hover:bg-panel hover:text-ink"
           >
             <X className="size-3.5" />
           </button>
@@ -103,14 +103,14 @@ export function CharacterPicker({
             aria-selected={!value}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => choose("")}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-400 transition hover:bg-panel-2 hover:text-zinc-200"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-muted transition hover:bg-panel-2 hover:text-ink"
           >
             <span className="flex-1">Без владельца</span>
             {!value ? <Check className="size-4 text-accent" /> : null}
           </button>
 
           {filtered.length === 0 ? (
-            <p className="px-2.5 py-3 text-sm text-zinc-500">
+            <p className="px-2.5 py-3 text-sm text-muted">
               {options.length === 0 ? "В кампании пока нет доступных персонажей." : "Ничего не найдено."}
             </p>
           ) : (
@@ -122,11 +122,11 @@ export function CharacterPicker({
                 aria-selected={option.id === value}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(option.id)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 transition hover:bg-panel-2"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink transition hover:bg-panel-2"
               >
-                <UserRound className="size-4 shrink-0 text-zinc-500" />
+                <UserRound className="size-4 shrink-0 text-muted" />
                 <span className="min-w-0 flex-1 truncate">{option.name}</span>
-                <span className="shrink-0 rounded border border-line bg-panel-2 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-zinc-500">
+                <span className="shrink-0 rounded border border-line bg-panel-2 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted">
                   {option.kind}
                 </span>
                 {option.id === value ? <Check className="size-4 shrink-0 text-accent" /> : null}

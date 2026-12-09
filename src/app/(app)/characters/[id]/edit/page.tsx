@@ -34,10 +34,10 @@ export default async function EditCharacterPage({ params }: { params: Promise<{ 
   return (
     <div className="space-y-5">
       <div>
-        <Link href={`/characters/${character.id}`} className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link href={`/characters/${character.id}`} className="text-sm text-muted transition hover:text-ink">
           ← К листу
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Редактирование: {character.name}</h1>
+        <h1 className="mt-2 font-serif text-3xl font-semibold tracking-normal sm:text-4xl">Редактирование: {character.name}</h1>
       </div>
 
       <CharacterForm
@@ -49,7 +49,7 @@ export default async function EditCharacterPage({ params }: { params: Promise<{ 
 
       <form action={deleteCharacterAction} className="rounded-2xl border border-line bg-panel p-4">
         <p className="text-sm font-medium">Удалить персонажа</p>
-        <p className="mt-1 text-sm text-zinc-400">
+        <p className="mt-1 text-sm text-muted">
           Лист, заметки и история будут удалены без возможности восстановления.
         </p>
         <input type="hidden" name="id" value={character.id} />

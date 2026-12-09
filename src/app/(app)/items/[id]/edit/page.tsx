@@ -39,10 +39,10 @@ export default async function EditItemPage({ params }: { params: Promise<{ id: s
   return (
     <div className="space-y-5">
       <div>
-        <Link href={`/items/${item.id}`} className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link href={`/items/${item.id}`} className="text-sm text-muted transition hover:text-ink">
           ← К предмету
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Редактирование: {item.name}</h1>
+        <h1 className="mt-2 font-serif text-3xl font-semibold tracking-normal sm:text-4xl">Редактирование: {item.name}</h1>
       </div>
 
       <ItemForm
@@ -54,7 +54,7 @@ export default async function EditItemPage({ params }: { params: Promise<{ id: s
 
       <form action={deleteItemAction} className="rounded-2xl border border-line bg-panel p-4">
         <p className="text-sm font-medium">Удалить предмет</p>
-        <p className="mt-1 text-sm text-zinc-400">Карточка будет удалена без возможности восстановления.</p>
+        <p className="mt-1 text-sm text-muted">Карточка будет удалена без возможности восстановления.</p>
         <input type="hidden" name="id" value={item.id} />
         <div className="mt-3">
           <ConfirmDeleteButton message="Удалить предмет? Действие необратимо.">

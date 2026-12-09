@@ -11,14 +11,14 @@ import { CharacterPicker, type CharacterOption } from "@/components/item/charact
 import { SubmitButton } from "@/components/form";
 
 const inputClass =
-  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
+  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink outline-none transition placeholder:text-muted focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
+    <section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5">
       <div className="mb-4">
-        <h2 className="text-base font-semibold">{title}</h2>
-        {hint ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}
+        <h2 className="folio-section-title font-serif text-xl font-semibold tracking-wide text-ink">{title}</h2>
+        {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
       </div>
       <div className="space-y-4">{children}</div>
     </section>
@@ -28,7 +28,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <label className={`block space-y-1.5 ${className ?? ""}`}>
-      <span className="text-xs font-medium uppercase tracking-wide text-zinc-400">{label}</span>
+      <span className="text-xs font-medium uppercase tracking-wide text-muted">{label}</span>
       {children}
     </label>
   );
@@ -84,7 +84,7 @@ export function ItemForm({
       {itemId ? <input type="hidden" name="id" value={itemId} /> : null}
 
       {state.error ? (
-        <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+        <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger-ink">
           {state.error}
         </p>
       ) : null}
@@ -99,7 +99,7 @@ export function ItemForm({
               {value.portraitUrl ? (
                 <img src={value.portraitUrl} alt="Изображение предмета" className="size-full object-cover" />
               ) : (
-                <span className="flex size-full items-center justify-center text-zinc-600">
+                <span className="flex size-full items-center justify-center text-muted">
                   <ImagePlus className="size-7" />
                 </span>
               )}
@@ -113,13 +113,13 @@ export function ItemForm({
               <button
                 type="button"
                 onClick={() => update("portraitUrl", "")}
-                className="flex items-center gap-1.5 text-xs text-zinc-500 transition hover:text-red-300"
+                className="flex items-center gap-1.5 text-xs text-muted transition hover:text-danger-ink"
               >
                 <X className="size-3.5" />
                 Убрать
               </button>
             ) : null}
-            {imageError ? <p className="text-xs text-red-300">{imageError}</p> : null}
+            {imageError ? <p className="text-xs text-danger-ink">{imageError}</p> : null}
           </div>
 
           <div className="flex-1">
@@ -173,7 +173,7 @@ export function ItemForm({
             onChange={(next) => update("ownerCharacterId", next)}
           />
         </Field>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-muted">
           Владелец — персонаж этой кампании. Скрытые персонажи в списке не показываются.
         </p>
       </Section>
@@ -250,7 +250,7 @@ export function ItemForm({
         </div>
         <Link
           href={mode === "edit" && itemId ? `/items/${itemId}` : "/items"}
-          className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-center text-sm text-zinc-300 transition hover:border-accent/40"
+          className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-center text-sm text-ink transition hover:border-accent/40"
         >
           Отмена
         </Link>

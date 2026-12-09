@@ -1,7 +1,20 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { Cormorant_Garamond, Golos_Text } from "next/font/google";
 import { APP_NAME } from "@/lib/sections";
 import "./globals.css";
+
+const headingFont = Cormorant_Garamond({
+  subsets: ["latin", "cyrillic"],
+  display: "swap",
+  variable: "--font-folio-heading",
+});
+
+const bodyFont = Golos_Text({
+  subsets: ["latin", "cyrillic"],
+  display: "swap",
+  variable: "--font-folio-body",
+});
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
@@ -9,12 +22,12 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0c11",
+  themeColor: "#0C1310",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="ru">
+    <html lang="ru" className={`${headingFont.variable} ${bodyFont.variable}`}>
       <body>{children}</body>
     </html>
   );
