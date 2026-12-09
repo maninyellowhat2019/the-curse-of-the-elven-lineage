@@ -1,3 +1,4 @@
+import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth";
@@ -11,17 +12,18 @@ export default async function NewMeetingPage() {
   const session = await requireSession();
 
   if (!session.campaign) {
-    return <p className="text-sm text-zinc-400">Кампания не найдена.</p>;
+    return <p className="text-sm text-muted">Кампания не найдена.</p>;
   }
 
   return (
     <div className="space-y-5">
       <div>
-        <Link href="/calendar" className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link href="/calendar" className="text-sm text-muted transition hover:text-ink">
           ← Календарь
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Новая встреча</h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <div className="mt-4"><ChapterLabel href="/calendar" /></div>
+        <h1 className="mt-2 break-words font-serif text-3xl font-semibold leading-tight sm:text-4xl">Новая встреча</h1>
+        <p className="mt-1 text-sm text-muted">
           Запись о прошедшей игре. Дату потом сможет изменить автор записи или мастер, а сюжет
           может дополнять любой участник кампании.
         </p>

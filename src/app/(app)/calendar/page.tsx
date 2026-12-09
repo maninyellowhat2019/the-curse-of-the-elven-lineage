@@ -1,4 +1,5 @@
-import { ChapterLabel } from "@/components/folio";
+import { ChapterLabel, FolioMark } from "@/components/folio";
+import { MeetingDateStamp } from "@/components/folio-journal";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
@@ -29,7 +30,7 @@ export default async function CalendarPage() {
   const session = await requireSession();
 
   if (!session.campaign) {
-    return <p className="text-sm text-zinc-400">Кампания не найдена.</p>;
+    return <p className="text-sm text-muted">Кампания не найдена.</p>;
   }
 
   const db = getDb();
@@ -66,14 +67,14 @@ export default async function CalendarPage() {
         <div>
           <ChapterLabel href="/calendar" />
           <h1 className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">Календарь</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-muted">
             Прошедшие встречи, сюжет игр и запросы между участниками кампании.
           </p>
         </div>
 
         <Link
           href="/calendar/new"
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
+          className="inline-flex items-center gap-2 min-h-11 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           <Plus className="size-4" />
           Новая встреча
@@ -83,7 +84,7 @@ export default async function CalendarPage() {
       <div className="grid gap-2 sm:grid-cols-2">
         <Link
           href="/calendar/requests"
-          className="flex items-center gap-3 rounded-2xl border border-line bg-panel p-4 transition hover:border-accent/40 hover:bg-panel-2"
+          className="folio-frame folio-paper-shadow flex items-center gap-3 rounded-2xl border border-line bg-panel p-4 transition hover:border-accent/40 hover:bg-panel-2"
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-panel-2 text-accent">
             <Inbox className="size-5" />
@@ -97,34 +98,42 @@ export default async function CalendarPage() {
                 </span>
               ) : null}
             </span>
-            <span className="mt-0.5 block text-xs text-zinc-500">
-              Активные запросы, которые на вас повесили
+            <span className="mt-0.5 block text-xs text-muted">
+              Активные запросы, адресованные вам
             </span>
           </span>
-          <ArrowRight className="size-4 shrink-0 text-zinc-500" />
+          <ArrowRight className="size-4 shrink-0 text-muted" />
         </Link>
 
         <Link
           href="/calendar/requests/new"
-          className="flex items-center gap-3 rounded-2xl border border-line bg-panel p-4 transition hover:border-accent/40 hover:bg-panel-2"
+          className="folio-frame folio-paper-shadow flex items-center gap-3 rounded-2xl border border-line bg-panel p-4 transition hover:border-accent/40 hover:bg-panel-2"
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-panel-2 text-accent">
             <MessageSquarePlus className="size-5" />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium">Новый запрос</span>
-            <span className="mt-0.5 block text-xs text-zinc-500">
+            <span className="mt-0.5 block text-xs text-muted">
               Игроку или мастеру по прошедшей встрече
             </span>
           </span>
-          <ArrowRight className="size-4 shrink-0 text-zinc-500" />
+          <ArrowRight className="size-4 shrink-0 text-muted" />
         </Link>
       </div>
 
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="folio-section-title min-w-0 flex-1 font-serif text-2xl font-semibold sm:text-3xl">
+          <FolioMark kind="moon" className="size-6 text-accent" />
+          Летопись встреч
+        </h2>
+        <span className="text-xs tabular-nums text-muted">Записей: {rows.length}</span>
+      </div>
+
       {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
-          <CalendarDays className="mx-auto size-8 text-zinc-600" />
-          <p className="mt-3 text-sm text-zinc-400">Записей о встречах пока нет.</p>
+        <div className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-8 text-center">
+          <CalendarDays className="mx-auto size-8 text-muted" />
+          <p className="mt-3 text-sm text-muted">Записей о встречах пока нет.</p>
           <Link
             href="/calendar/new"
             className="mt-3 inline-block text-sm font-medium text-accent hover:underline"
@@ -139,58 +148,56 @@ export default async function CalendarPage() {
             const excerpt = textExcerpt(meeting.summary);
 
             return (
-              <article key={meeting.id} className="rounded-2xl border border-line bg-panel p-4">
+              <article key={meeting.id} className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
                 <div className="flex items-start gap-3">
-                  <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-xl border border-line bg-panel-2">
-                    <CalendarDays className="size-4 text-accent" />
-                  </span>
+                  <MeetingDateStamp value={meeting.meetingDate} />
 
                   <div className="min-w-0 flex-1">
                     <Link
                       href={`/calendar/${meeting.id}`}
-                      className="block truncate font-medium transition hover:text-accent"
+                      className="block break-words font-serif text-xl font-semibold leading-tight transition hover:text-accent sm:text-2xl"
                     >
                       {formatMeetingDate(meeting.meetingDate)}
                     </Link>
 
-                    <p className="mt-0.5 truncate text-xs text-zinc-500">
+                    <p className="mt-1 break-words text-xs text-muted">
                       {meeting.authorName}
-                      <span className="mx-1.5 text-zinc-700">·</span>
+                      <span className="mx-1.5 text-muted">·</span>
                       обновлено {formatCalendarDateTime(meeting.updatedAt)}
                     </p>
 
                     {excerpt ? (
-                      <p className="mt-2 line-clamp-2 text-sm text-zinc-400">{excerpt}</p>
+                      <p className="mt-3 line-clamp-3 break-words text-sm leading-relaxed text-ink">{excerpt}</p>
                     ) : (
-                      <p className="mt-2 text-sm text-zinc-500">Сюжет пока не заполнен.</p>
+                      <p className="mt-2 text-sm text-muted">Сюжет пока не заполнен.</p>
                     )}
                   </div>
-
-                  {manageable ? (
-                    <div className="flex shrink-0 gap-1">
-                      <Link
-                        href={`/calendar/${meeting.id}/edit`}
-                        title="Редактировать"
-                        aria-label="Редактировать встречу"
-                        className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-accent/40 hover:text-accent"
-                      >
-                        <Pencil className="size-4" />
-                      </Link>
-
-                      <form action={deleteMeetingAction}>
-                        <input type="hidden" name="id" value={meeting.id} />
-                        <ConfirmDeleteButton
-                          message="Удалить запись о встрече? Действие необратимо."
-                          title="Удалить встречу"
-                          ariaLabel="Удалить встречу"
-                          className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-red-500/40 hover:text-red-300"
-                        >
-                          <Trash2 className="size-4" />
-                        </ConfirmDeleteButton>
-                      </form>
-                    </div>
-                  ) : null}
                 </div>
+
+                {manageable ? (
+                  <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-line pt-3">
+                    <Link
+                      href={`/calendar/${meeting.id}/edit`}
+                      title="Редактировать"
+                      aria-label="Редактировать встречу"
+                      className="flex size-11 items-center justify-center rounded-lg border border-line bg-panel-2 text-muted transition hover:border-accent/40 hover:text-accent"
+                    >
+                      <Pencil className="size-4" />
+                    </Link>
+
+                    <form action={deleteMeetingAction}>
+                      <input type="hidden" name="id" value={meeting.id} />
+                      <ConfirmDeleteButton
+                        message="Удалить запись о встрече? Действие необратимо."
+                        title="Удалить встречу"
+                        ariaLabel="Удалить встречу"
+                        className="flex size-11 items-center justify-center rounded-lg border border-line bg-panel-2 text-muted transition hover:border-danger/40 hover:text-danger-ink"
+                      >
+                        <Trash2 className="size-4" />
+                      </ConfirmDeleteButton>
+                    </form>
+                  </div>
+                ) : null}
               </article>
             );
           })}

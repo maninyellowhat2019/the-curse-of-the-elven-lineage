@@ -1,3 +1,4 @@
+import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, eq } from "drizzle-orm";
@@ -43,11 +44,12 @@ export default async function EditMeetingPage({
       <div>
         <Link
           href={`/calendar/${meeting.id}`}
-          className="text-sm text-zinc-400 transition hover:text-zinc-200"
+          className="text-sm text-muted transition hover:text-ink"
         >
           ← К встрече
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">
+        <div className="mt-4"><ChapterLabel href="/calendar" /></div>
+        <h1 className="mt-2 break-words font-serif text-3xl font-semibold leading-tight sm:text-4xl">
           Редактирование встречи
         </h1>
       </div>
@@ -61,9 +63,9 @@ export default async function EditMeetingPage({
       />
 
       {manageable ? (
-        <form action={deleteMeetingAction} className="rounded-2xl border border-line bg-panel p-4">
+        <form action={deleteMeetingAction} className="folio-frame rounded-2xl border border-danger/40 bg-panel p-4 sm:p-5">
           <p className="text-sm font-medium">Удалить встречу</p>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-muted">
             Удалить можно только встречу без запросов. Запись исчезнет без возможности
             восстановления.
           </p>
