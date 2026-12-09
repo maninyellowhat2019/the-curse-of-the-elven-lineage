@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { EyeOff, Shield } from "lucide-react";
 import type { Character } from "@/db/schema";
+import { FolioMark } from "@/components/folio";
+import type { FolioMarkKind } from "@/lib/sections";
 import {
   ABILITIES,
   COINS,
@@ -20,10 +22,10 @@ import {
 function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "accent" }) {
   return (
     <span
-      className={`rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-wide ${
+      className={`rounded-sm border px-2 py-0.5 text-[11px] uppercase tracking-wide ${
         tone === "accent"
           ? "border-accent/40 bg-accent-soft text-accent"
-          : "border-line bg-panel-2 text-zinc-400"
+          : "border-line bg-panel-2 text-muted"
       }`}
     >
       {children}
@@ -31,10 +33,10 @@ function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "mute
   );
 }
 
-function Block({ title, children }: { title: string; children: ReactNode }) {
+function Block({ title, children, ornament = "star" }: { title: string; children: ReactNode; ornament?: FolioMarkKind }) {
   return (
-    <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">{title}</h2>
+    <section className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <h2 className="folio-section-title mb-3 font-serif text-xl font-semibold uppercase tracking-wider text-ink"><FolioMark kind={ornament} className="size-5 text-accent" /><span>{title}</span></h2>
       {children}
     </section>
   );
@@ -42,15 +44,15 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="rounded-xl border border-line bg-panel-2 px-3 py-2">
-      <p className="text-[10px] uppercase tracking-wide text-zinc-500">{label}</p>
-      <p className="mt-0.5 text-sm font-semibold">{value}</p>
+    <div className="folio-ability-card min-w-0 rounded-xl border border-line bg-panel-2 px-3 py-3">
+      <p className="text-[11px] font-medium uppercase leading-tight tracking-wide text-muted">{label}</p>
+      <p className="folio-ability-score mt-1 break-words font-serif text-2xl font-bold leading-tight text-ink sm:text-3xl">{value}</p>
     </div>
   );
 }
 
 function TextBlock({ text }: { text: string }) {
-  return <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">{text}</p>;
+  return <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{text}</p>;
 }
 
 export function CharacterSheet({
@@ -79,13 +81,13 @@ export function CharacterSheet({
 
   return (
     <div className="space-y-4">
-      <header className="rounded-2xl border border-line bg-panel p-5">
+      <header className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <div className="size-24 shrink-0 overflow-hidden rounded-2xl border border-line bg-panel-2">
+          <div className="folio-portrait size-24 shrink-0 overflow-hidden rounded-2xl border border-accent/40 bg-panel-2">
             {character.portraitUrl ? (
               <img src={character.portraitUrl} alt={character.name} className="size-full object-cover" />
             ) : (
-              <div className="flex size-full items-center justify-center text-2xl font-semibold text-zinc-600">
+              <div className="flex size-full items-center justify-center font-serif text-4xl font-semibold text-accent">
                 {character.name.slice(0, 1).toUpperCase()}
               </div>
             )}
@@ -93,7 +95,7 @@ export function CharacterSheet({
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold tracking-tight">{character.name}</h1>
+              <h1 className="min-w-0 break-words font-serif text-3xl font-semibold tracking-normal sm:text-4xl">{character.name}</h1>
               {character.kind === "NPC" ? <Badge tone="accent">NPC</Badge> : null}
               {character.isHidden ? (
                 <Badge>
@@ -103,7 +105,7 @@ export function CharacterSheet({
               ) : null}
             </div>
 
-            {meta.length > 0 ? <p className="mt-1 text-sm text-zinc-400">{meta.join(" · ")}</p> : null}
+            {meta.length > 0 ? <p className="mt-1 text-sm text-muted">{meta.join(" · ")}</p> : null}
 
             <div className="mt-3 flex flex-wrap gap-2">
               {character.age ? <Badge>Возраст: {character.age}</Badge> : null}
@@ -118,7 +120,7 @@ export function CharacterSheet({
 
         {character.bio ? (
           <div className="mt-4 border-t border-line pt-4">
-            <p className="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">Биография</p>
+            <p className="mb-2 text-[11px] uppercase tracking-wide text-muted">Биография</p>
             <TextBlock text={character.bio} />
           </div>
         ) : null}
@@ -135,24 +137,24 @@ export function CharacterSheet({
                 const skills = SKILLS.filter((skill) => skill.ability === ability.key);
 
                 return (
-                  <div key={ability.key} className="rounded-xl border border-line bg-panel-2 p-3">
-                    <div className="flex items-baseline justify-between gap-2">
+                  <div key={ability.key} className="folio-ability-card rounded-xl border border-line bg-panel-2 p-4">
+                    <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
                       <div>
-                        <p className="text-[10px] uppercase tracking-wide text-zinc-500">{ability.label}</p>
-                        <p className="text-2xl font-semibold">{score}</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{ability.label}</p>
+                        <p className="folio-ability-score font-serif text-4xl font-bold leading-none text-ink sm:text-5xl">{score}</p>
                       </div>
-                      <span className="rounded-lg bg-accent-soft px-2 py-1 text-sm font-semibold text-accent">
+                      <span className="folio-ability-score rounded-lg border border-accent/50 bg-accent-soft px-2.5 py-1 text-lg font-semibold text-ink" title="Модификатор характеристики">
                         {formatModifier(modifier)}
                       </span>
                     </div>
 
                     <div
                       className={`mt-2 flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
-                        saveProficient ? "bg-accent-soft text-accent" : "bg-panel text-zinc-400"
+                        saveProficient ? "bg-accent-soft text-accent" : "bg-panel text-muted"
                       }`}
                     >
                       <span className="flex items-center gap-1.5">
-                        <span className={`size-1.5 rounded-full ${saveProficient ? "bg-accent" : "bg-zinc-700"}`} />
+                        <span className={`size-1.5 rounded-full ${saveProficient ? "bg-accent" : "bg-muted/55"}`} />
                         Спасбросок
                       </span>
                       <span className="font-semibold">
@@ -169,7 +171,7 @@ export function CharacterSheet({
                             <li
                               key={skill.key}
                               className={`flex items-center justify-between rounded-md px-2 py-1 text-sm ${
-                                rank > 0 ? "text-zinc-100" : "text-zinc-400"
+                                rank > 0 ? "text-ink" : "text-muted"
                               }`}
                             >
                               <span className="flex min-w-0 items-center gap-1.5">
@@ -179,7 +181,7 @@ export function CharacterSheet({
                                       ? "bg-accent ring-1 ring-accent/40"
                                       : rank === 1
                                         ? "bg-accent"
-                                        : "bg-zinc-700"
+                                        : "bg-muted/55"
                                   }`}
                                 />
                                 <span className="truncate">{skill.label}</span>
@@ -196,12 +198,12 @@ export function CharacterSheet({
                 );
               })}
             </div>
-            <p className="mt-3 text-xs text-zinc-500">
+            <p className="mt-3 text-xs text-muted">
               Бонус навыка = модификатор характеристики + бонус владения. Экспертиза удваивает бонус владения.
             </p>
           </Block>
 
-          <Block title="Бой">
+          <Block title="Бой" ornament="shield">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Stat label="Хиты" value={`${character.hpCurrent} / ${character.hpMax}`} />
               <Stat label="Временные хиты" value={character.hpTemp} />
@@ -223,15 +225,15 @@ export function CharacterSheet({
           </Block>
         </>
       ) : character.kind === "PC" ? (
-        <div className="flex items-start gap-3 rounded-2xl border border-dashed border-line bg-panel/50 p-4 text-sm text-zinc-400">
-          <Shield className="mt-0.5 size-4 shrink-0 text-zinc-500" />
+        <div className="flex items-start gap-3 rounded-2xl border border-dashed border-line bg-panel p-4 text-sm text-muted">
+          <Shield className="mt-0.5 size-4 shrink-0 text-muted" />
           Характеристики, здоровье, снаряжение и заметки видит только владелец персонажа.
         </div>
       ) : null}
 
-      <Block title="Атаки">
+      <Block title="Атаки" ornament="shield">
         {character.attacks.length === 0 ? (
-          <p className="text-sm text-zinc-500">Нет атак.</p>
+          <p className="text-sm text-muted">Нет атак.</p>
         ) : (
           <div className="space-y-2">
             {character.attacks.map((attack, index) => (
@@ -241,30 +243,30 @@ export function CharacterSheet({
               >
                 <span className="font-medium">{attack.name || "Без названия"}</span>
                 <span className="text-accent">{attack.bonus}</span>
-                <span className="text-zinc-300">{attack.damage}</span>
-                <span className="text-zinc-500">{attack.notes}</span>
+                <span className="text-ink">{attack.damage}</span>
+                <span className="text-muted">{attack.notes}</span>
               </div>
             ))}
           </div>
         )}
       </Block>
 
-      <Block title="Заклинания">
+      <Block title="Заклинания" ornament="moon">
         {character.spellAbility !== "none" ? (
-          <p className="mb-3 text-sm text-zinc-400">
-            Сл спасброска: <span className="text-zinc-200">{spellDc}</span>
-            <span className="mx-2 text-zinc-600">·</span>
-            Бонус атаки: <span className="text-zinc-200">{spellAttack === null ? "—" : formatModifier(spellAttack)}</span>
+          <p className="mb-3 text-sm text-muted">
+            Сл спасброска: <span className="text-ink">{spellDc}</span>
+            <span className="mx-2 text-muted">·</span>
+            Бонус атаки: <span className="text-ink">{spellAttack === null ? "—" : formatModifier(spellAttack)}</span>
           </p>
         ) : null}
 
         {groupedSpells.length === 0 ? (
-          <p className="text-sm text-zinc-500">Нет заклинаний.</p>
+          <p className="text-sm text-muted">Нет заклинаний.</p>
         ) : (
           <div className="space-y-4">
             {groupedSpells.map((group) => (
               <div key={group.level}>
-                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
                   {spellLevelLabel(group.level)}
                 </p>
                 <div className="grid gap-2 md:grid-cols-2">
@@ -275,13 +277,13 @@ export function CharacterSheet({
                       <article key={index} className="rounded-xl border border-line bg-panel-2 p-3">
                         <p className="font-medium">
                           {spell.name || "Без названия"}
-                          {spell.school ? <span className="font-normal text-zinc-500"> · {spell.school}</span> : null}
+                          {spell.school ? <span className="font-normal text-muted"> · {spell.school}</span> : null}
                         </p>
                         {details.length > 0 ? (
-                          <p className="mt-0.5 text-xs text-zinc-500">{details.join(" · ")}</p>
+                          <p className="mt-0.5 text-xs text-muted">{details.join(" · ")}</p>
                         ) : null}
                         {spell.description ? (
-                          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">
+                          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink">
                             {spell.description}
                           </p>
                         ) : null}
@@ -296,7 +298,7 @@ export function CharacterSheet({
       </Block>
 
       {character.features || character.traits ? (
-        <Block title="Умения и черты">
+        <Block title="Умения и черты" ornament="star">
           <div className="space-y-4">
             {character.features ? <TextBlock text={character.features} /> : null}
             {character.traits ? <TextBlock text={character.traits} /> : null}
@@ -305,7 +307,7 @@ export function CharacterSheet({
       ) : null}
 
       {character.appearance || character.backstory ? (
-        <Block title="Внешность и личные качества">
+        <Block title="Внешность и личные качества" ornament="star">
           <div className="space-y-4">
             {character.appearance ? <TextBlock text={character.appearance} /> : null}
             {character.backstory ? <TextBlock text={character.backstory} /> : null}
@@ -314,17 +316,17 @@ export function CharacterSheet({
       ) : null}
 
       {privateVisible ? (
-        <Block title="Снаряжение">
+        <Block title="Снаряжение" ornament="diamond">
           {character.equipment ? (
             <TextBlock text={character.equipment} />
           ) : (
-            <p className="text-sm text-zinc-500">Инвентарь пуст.</p>
+            <p className="text-sm text-muted">Инвентарь пуст.</p>
           )}
 
           <div className="mt-3 flex flex-wrap gap-2">
             {COINS.filter((coin) => character.coins[coin.key] > 0).map((coin) => (
               <span key={coin.key} className="rounded-lg border border-line bg-panel-2 px-3 py-1.5 text-sm">
-                <span className="text-zinc-500">{coin.title}: </span>
+                <span className="text-muted">{coin.title}: </span>
                 {character.coins[coin.key]} {coin.label}
               </span>
             ))}
@@ -333,11 +335,11 @@ export function CharacterSheet({
       ) : null}
 
       {isOwner ? (
-        <Block title="Заметки">
+        <Block title="Заметки" ornament="quill">
           {character.notes ? (
             <TextBlock text={character.notes} />
           ) : (
-            <p className="text-sm text-zinc-500">Заметок пока нет.</p>
+            <p className="text-sm text-muted">Заметок пока нет.</p>
           )}
         </Block>
       ) : null}

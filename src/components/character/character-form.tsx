@@ -25,7 +25,7 @@ import {
 } from "@/lib/dnd";
 
 const inputClass =
-  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
+  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink outline-none transition placeholder:text-muted focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
 
 function Section({
   title,
@@ -37,10 +37,10 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
+    <section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5">
       <div className="mb-4">
-        <h2 className="text-base font-semibold">{title}</h2>
-        {hint ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}
+        <h2 className="folio-section-title font-serif text-xl font-semibold tracking-wide text-ink">{title}</h2>
+        {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
       </div>
       <div className="space-y-4">{children}</div>
     </section>
@@ -58,7 +58,7 @@ function Field({
 }) {
   return (
     <label className={`block space-y-1.5 ${className ?? ""}`}>
-      <span className="text-xs font-medium uppercase tracking-wide text-zinc-400">{label}</span>
+      <span className="text-xs font-medium uppercase tracking-wide text-muted">{label}</span>
       {children}
     </label>
   );
@@ -213,7 +213,7 @@ export function CharacterForm({
       {characterId ? <input type="hidden" name="id" value={characterId} /> : null}
 
       {state.error ? (
-        <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+        <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger-ink">
           {state.error}
         </p>
       ) : null}
@@ -228,7 +228,7 @@ export function CharacterForm({
               {value.portraitUrl ? (
                 <img src={value.portraitUrl} alt="Портрет" className="size-full object-cover" />
               ) : (
-                <span className="flex size-full items-center justify-center text-zinc-600">
+                <span className="flex size-full items-center justify-center text-muted">
                   <ImagePlus className="size-7" />
                 </span>
               )}
@@ -242,13 +242,13 @@ export function CharacterForm({
               <button
                 type="button"
                 onClick={() => update("portraitUrl", "")}
-                className="flex items-center gap-1.5 text-xs text-zinc-500 transition hover:text-red-300"
+                className="flex items-center gap-1.5 text-xs text-muted transition hover:text-danger-ink"
               >
                 <X className="size-3.5" />
                 Убрать
               </button>
             ) : null}
-            {portraitError ? <p className="text-xs text-red-300">{portraitError}</p> : null}
+            {portraitError ? <p className="text-xs text-danger-ink">{portraitError}</p> : null}
           </div>
 
           <div className="flex-1">
@@ -266,7 +266,7 @@ export function CharacterForm({
                 className={`rounded-xl border px-4 py-2 text-sm transition ${
                   value.kind === kind
                     ? "border-accent/60 bg-accent-soft text-accent"
-                    : "border-line bg-panel-2 text-zinc-400 hover:text-zinc-200"
+                    : "border-line bg-panel-2 text-muted hover:text-ink"
                 }`}
               >
                 {kind === "PC" ? "Личный персонаж" : "NPC"}
@@ -274,8 +274,8 @@ export function CharacterForm({
             ))}
           </div>
         ) : (
-          <p className="text-sm text-zinc-400">
-            Тип: <span className="text-zinc-200">{value.kind === "NPC" ? "NPC" : "Личный персонаж"}</span>
+          <p className="text-sm text-muted">
+            Тип: <span className="text-ink">{value.kind === "NPC" ? "NPC" : "Личный персонаж"}</span>
           </p>
         )}
 
@@ -303,7 +303,7 @@ export function CharacterForm({
           />
           <span className="text-sm">
             {value.kind === "NPC" ? "Скрыть NPC от игроков" : "Скрыть персонажа"}
-            <span className="mt-0.5 block text-xs text-zinc-500">
+            <span className="mt-0.5 block text-xs text-muted">
               {value.kind === "NPC"
                 ? "Игроки не увидят NPC, пока вы его не откроете. Удобно для ещё не введённых в игру."
                 : "Лист не увидят даже мастер и другие игроки."}
@@ -332,7 +332,7 @@ export function CharacterForm({
               <div key={ability.key} className="rounded-xl border border-line bg-panel-2 p-3">
                 <div className="flex items-center gap-3">
                   <label className="w-16 shrink-0">
-                    <span className="block text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                    <span className="block text-[10px] font-medium uppercase tracking-wide text-muted">
                       {ability.short}
                     </span>
                     <input
@@ -351,7 +351,7 @@ export function CharacterForm({
                   </label>
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs text-zinc-400">{ability.label}</p>
+                    <p className="truncate text-xs text-muted">{ability.label}</p>
                     <p className="text-sm font-semibold text-accent">{formatModifier(modifier)}</p>
                   </div>
 
@@ -369,7 +369,7 @@ export function CharacterForm({
                     className={`shrink-0 rounded-lg border px-2 py-1.5 text-xs transition ${
                       saveProficient
                         ? "border-accent/60 bg-accent-soft text-accent"
-                        : "border-line bg-panel text-zinc-400 hover:text-zinc-200"
+                        : "border-line bg-panel text-muted hover:text-ink"
                     }`}
                   >
                     Спас. {formatModifier(save)}
@@ -390,11 +390,11 @@ export function CharacterForm({
                                 ? "bg-accent ring-1 ring-accent/40"
                                 : rank === 1
                                   ? "bg-accent"
-                                  : "bg-zinc-700"
+                                  : "bg-muted/55"
                             }`}
                           />
                           <span className="min-w-0 flex-1 truncate text-sm">{skill.label}</span>
-                          <span className="w-9 text-right text-xs text-zinc-400">{formatModifier(bonus)}</span>
+                          <span className="w-9 text-right text-xs text-muted">{formatModifier(bonus)}</span>
                           <select
                             value={rank}
                             onChange={(event) =>
@@ -419,7 +419,7 @@ export function CharacterForm({
           })}
         </div>
 
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-muted">
           Бонус навыка = модификатор характеристики + бонус владения. Экспертиза удваивает бонус владения.
         </p>
       </Section>
@@ -461,12 +461,12 @@ export function CharacterForm({
           Героическое вдохновение
         </label>
 
-        <div className="grid gap-2 text-sm text-zinc-400 sm:grid-cols-3">
-          <p>Бонус владения: <span className="text-zinc-200">{formatModifier(prof)}</span></p>
-          <p>Инициатива: <span className="text-zinc-200">{formatModifier(abilityModifier(value.abilities.dex))}</span></p>
+        <div className="grid gap-2 text-sm text-muted sm:grid-cols-3">
+          <p>Бонус владения: <span className="text-ink">{formatModifier(prof)}</span></p>
+          <p>Инициатива: <span className="text-ink">{formatModifier(abilityModifier(value.abilities.dex))}</span></p>
           <p>
             Пассивное восприятие:{" "}
-            <span className="text-zinc-200">
+            <span className="text-ink">
               {10 + abilityModifier(value.abilities.wis) + (value.skillProfs.perception ?? 0) * prof}
             </span>
           </p>
@@ -475,7 +475,7 @@ export function CharacterForm({
 
       <Section title="Атаки" hint="Видно всем участникам кампании.">
         {value.attacks.length === 0 ? (
-          <p className="text-sm text-zinc-500">Пока нет атак.</p>
+          <p className="text-sm text-muted">Пока нет атак.</p>
         ) : (
           <div className="space-y-3">
             {value.attacks.map((attack, index) => (
@@ -487,7 +487,7 @@ export function CharacterForm({
                 <button
                   type="button"
                   onClick={() => update("attacks", value.attacks.filter((_, position) => position !== index))}
-                  className="mt-5 flex h-9 w-9 items-center justify-center rounded-lg border border-line text-zinc-500 transition hover:text-red-300"
+                  className="mt-5 flex h-9 w-9 items-center justify-center rounded-lg border border-line text-muted transition hover:text-danger-ink"
                   aria-label="Удалить атаку"
                 >
                   <Trash2 className="size-4" />
@@ -499,7 +499,7 @@ export function CharacterForm({
         <button
           type="button"
           onClick={() => update("attacks", [...value.attacks, { name: "", bonus: "", damage: "", notes: "" }])}
-          className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+          className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink transition hover:border-accent/40"
         >
           <Plus className="size-4" />
           Добавить атаку
@@ -524,20 +524,20 @@ export function CharacterForm({
               ))}
             </select>
           </Field>
-          <p className="self-end text-sm text-zinc-400">
-            Сл спасброска: <span className="text-zinc-200">{spellDc ?? "—"}</span>
+          <p className="self-end text-sm text-muted">
+            Сл спасброска: <span className="text-ink">{spellDc ?? "—"}</span>
           </p>
-          <p className="self-end text-sm text-zinc-400">
-            Бонус атаки: <span className="text-zinc-200">{spellAttack === null ? "—" : formatModifier(spellAttack)}</span>
+          <p className="self-end text-sm text-muted">
+            Бонус атаки: <span className="text-ink">{spellAttack === null ? "—" : formatModifier(spellAttack)}</span>
           </p>
         </div>
 
         <div>
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">Ячейки заклинаний</p>
+          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Ячейки заклинаний</p>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-9">
             {SPELL_LEVELS.filter((level) => level > 0).map((level) => (
               <label key={level} className="rounded-xl border border-line bg-panel-2 p-2 text-center">
-                <span className="block text-[10px] uppercase tracking-wide text-zinc-500">{level} ур.</span>
+                <span className="block text-[10px] uppercase tracking-wide text-muted">{level} ур.</span>
                 <input
                   type="number"
                   min={0}
@@ -557,7 +557,7 @@ export function CharacterForm({
         </div>
 
         {value.spells.length === 0 ? (
-          <p className="text-sm text-zinc-500">Пока нет заклинаний.</p>
+          <p className="text-sm text-muted">Пока нет заклинаний.</p>
         ) : (
           <div className="space-y-3">
             {value.spells.map((spell, index) => (
@@ -596,7 +596,7 @@ export function CharacterForm({
                   <button
                     type="button"
                     onClick={() => update("spells", value.spells.filter((_, position) => position !== index))}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line text-zinc-500 transition hover:text-red-300"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition hover:text-danger-ink"
                     aria-label="Удалить заклинание"
                   >
                     <Trash2 className="size-4" />
@@ -633,7 +633,7 @@ export function CharacterForm({
               },
             ])
           }
-          className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+          className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink transition hover:border-accent/40"
         >
           <Plus className="size-4" />
           Добавить заклинание
@@ -650,7 +650,7 @@ export function CharacterForm({
         <div className="grid grid-cols-5 gap-2">
           {COINS.map((coin) => (
             <label key={coin.key} className="rounded-xl border border-line bg-panel-2 p-2 text-center">
-              <span className="block text-[10px] uppercase tracking-wide text-zinc-500" title={coin.title}>
+              <span className="block text-[10px] uppercase tracking-wide text-muted" title={coin.title}>
                 {coin.label}
               </span>
               <input
@@ -675,13 +675,13 @@ export function CharacterForm({
         <button
           type="submit"
           disabled={pending}
-          className="flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-action-ink transition hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {pending ? "Сохраняем…" : mode === "edit" ? "Сохранить изменения" : "Создать персонажа"}
         </button>
         <Link
           href={characterId ? `/characters/${characterId}` : "/characters"}
-          className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-sm text-zinc-300 transition hover:border-accent/40"
+          className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-sm text-ink transition hover:border-accent/40"
         >
           Отмена
         </Link>

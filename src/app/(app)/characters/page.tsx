@@ -1,3 +1,4 @@
+import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
@@ -19,7 +20,7 @@ export default async function CharactersPage({
   const session = await requireSession();
 
   if (!session.campaign) {
-    return <p className="text-sm text-zinc-400">Кампания не найдена.</p>;
+    return <p className="text-sm text-muted">Кампания не найдена.</p>;
   }
 
   const { tab } = await searchParams;
@@ -62,8 +63,9 @@ export default async function CharactersPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Персонажи</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <ChapterLabel href="/characters" />
+          <h1 className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">Персонажи</h1>
+          <p className="mt-1 text-sm text-muted">
             {activeTab === "npc" ? "Общие персонажи кампании." : "Персонажи участников кампании."}
           </p>
         </div>
@@ -71,7 +73,7 @@ export default async function CharactersPage({
         <div className="flex flex-wrap gap-2">
           <Link
             href="/characters/new"
-            className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90"
+            className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
           >
             <Plus className="size-4" />
             Новый персонаж
@@ -79,7 +81,7 @@ export default async function CharactersPage({
           {isDm(session.role) ? (
             <Link
               href="/characters/new?kind=npc"
-              className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+              className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-ink transition hover:border-accent/40"
             >
               <Plus className="size-4" />
               Новый NPC
@@ -96,18 +98,18 @@ export default async function CharactersPage({
             className={`flex-1 rounded-lg px-3 py-2 text-center text-sm transition ${
               activeTab === item.key
                 ? "bg-accent-soft font-medium text-accent"
-                : "text-zinc-400 hover:text-zinc-200"
+                : "text-muted hover:text-ink"
             }`}
           >
             {item.label}
-            <span className="ml-1.5 text-xs text-zinc-500">{item.count}</span>
+            <span className="ml-1.5 text-xs text-muted">{item.count}</span>
           </Link>
         ))}
       </div>
 
       {visible.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-8 text-center">
-          <p className="text-sm text-zinc-400">
+        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
+          <p className="text-sm text-muted">
             {activeTab === "npc" ? "NPC пока нет." : "Здесь появятся ваши персонажи."}
           </p>
           <Link
@@ -123,30 +125,30 @@ export default async function CharactersPage({
             <div key={item.id} className="relative">
               <Link
                 href={`/characters/${item.id}`}
-                className={`flex items-start gap-3 rounded-2xl border border-line bg-panel p-3 pr-28 transition hover:border-accent/40 hover:bg-panel-2 ${
-                  item.isHidden ? "opacity-70" : ""
+                className={`folio-frame flex items-start gap-3 rounded-2xl border border-line bg-panel p-3 pr-28 transition hover:border-accent/40 hover:bg-panel-2 ${
+                  item.isHidden ? "border-dashed" : ""
                 }`}
               >
-                <div className="size-14 shrink-0 overflow-hidden rounded-xl border border-line bg-panel-2">
+                <div className="folio-portrait size-14 shrink-0 overflow-hidden rounded-xl border border-accent/30 bg-panel-2">
                   {item.portraitUrl ? (
                     <img src={item.portraitUrl} alt={item.name} className="size-full object-cover" />
                   ) : (
-                    <div className="flex size-full items-center justify-center text-lg font-semibold text-zinc-600">
+                    <div className="flex size-full items-center justify-center font-serif text-2xl font-semibold text-accent">
                       {item.name.slice(0, 1).toUpperCase()}
                     </div>
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 font-medium">
+                  <p className="flex items-center gap-1.5 font-serif text-lg font-semibold">
                     <span className="truncate">{item.name}</span>
-                    {item.isHidden ? <EyeOff className="size-3.5 shrink-0 text-zinc-500" /> : null}
+                    {item.isHidden ? <EyeOff className="size-3.5 shrink-0 text-muted" /> : null}
                   </p>
-                  <p className="truncate text-sm text-zinc-400">
+                  <p className="truncate text-sm text-muted">
                     {[item.race, item.charClass, item.level ? `${item.level} ур.` : ""].filter(Boolean).join(" · ") ||
                       "Без описания"}
                   </p>
-                  <p className="mt-0.5 truncate text-xs text-zinc-500">Владелец: {item.ownerName}</p>
+                  <p className="mt-0.5 truncate text-xs text-muted">Владелец: {item.ownerName}</p>
                 </div>
               </Link>
 
@@ -159,7 +161,7 @@ export default async function CharactersPage({
                       type="submit"
                       title={item.isHidden ? "Показать игрокам" : "Скрыть от игроков"}
                       aria-label={item.isHidden ? "Показать игрокам" : "Скрыть от игроков"}
-                      className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-accent/40 hover:text-accent"
+                      className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-muted transition hover:border-accent/40 hover:text-accent"
                     >
                       {item.isHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
                     </button>
@@ -169,7 +171,7 @@ export default async function CharactersPage({
                     href={`/characters/${item.id}/edit`}
                     title="Редактировать"
                     aria-label="Редактировать"
-                    className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-accent/40 hover:text-accent"
+                    className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-muted transition hover:border-accent/40 hover:text-accent"
                   >
                     <Pencil className="size-4" />
                   </Link>
@@ -181,7 +183,7 @@ export default async function CharactersPage({
                       message="Удалить персонажа? Действие необратимо."
                       title="Удалить персонажа"
                       ariaLabel="Удалить персонажа"
-                      className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-zinc-500 transition hover:border-red-500/40 hover:text-red-300"
+                      className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-muted transition hover:border-danger/40 hover:text-danger-ink"
                     >
                       <Trash2 className="size-4" />
                     </ConfirmDeleteButton>

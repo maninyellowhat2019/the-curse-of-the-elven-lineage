@@ -45,7 +45,7 @@ export default async function NewRequestPage({
       </div>
 
       {meetingOptions.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
           <p className="text-sm text-zinc-400">
             Сначала добавьте запись о прошедшей встрече — запрос создаётся по ней.
           </p>
@@ -57,7 +57,7 @@ export default async function NewRequestPage({
           </Link>
         </div>
       ) : assigneeOptions.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
           <p className="text-sm text-zinc-400">
             В кампании нет других участников, кому можно адресовать запрос.
           </p>

@@ -20,13 +20,13 @@ export default async function NewCharacterPage({
   return (
     <div className="space-y-5">
       <div>
-        <Link href="/characters" className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link href="/characters" className="text-sm text-muted transition hover:text-ink">
           ← Персонажи
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">
+        <h1 className="mt-2 font-serif text-3xl font-semibold tracking-normal sm:text-4xl">
           {initialKind === "NPC" ? "Новый NPC" : "Новый персонаж"}
         </h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <p className="mt-1 text-sm text-muted">
           {initialKind === "NPC"
             ? "NPC видят все участники кампании."
             : "Лимит — 5 личных персонажей на аккаунт."}

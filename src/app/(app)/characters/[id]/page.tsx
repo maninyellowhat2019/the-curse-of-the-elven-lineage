@@ -36,14 +36,14 @@ export default async function CharacterPage({ params }: { params: Promise<{ id: 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <Link href="/characters" className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link href="/characters" className="text-sm text-muted transition hover:text-ink">
           ← Персонажи
         </Link>
 
         {isOwner ? (
           <Link
             href={`/characters/${character.id}/edit`}
-            className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+            className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink transition hover:border-accent/40"
           >
             <Pencil className="size-4" />
             Редактировать

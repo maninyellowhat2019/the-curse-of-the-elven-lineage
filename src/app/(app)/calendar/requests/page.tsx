@@ -125,7 +125,7 @@ export default async function RequestsPage({
 
         <Link
           href="/calendar/requests/new"
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90"
+          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           <MessageSquarePlus className="size-4" />
           Новый запрос
@@ -151,7 +151,7 @@ export default async function RequestsPage({
               {counts[entry.key] > 0 ? (
                 <span
                   className={`rounded-full px-1.5 text-[11px] ${
-                    active ? "bg-accent text-zinc-950" : "bg-panel-2 text-zinc-500"
+                    active ? "bg-accent text-action-ink" : "bg-panel-2 text-zinc-500"
                   }`}
                 >
                   {counts[entry.key]}
@@ -163,7 +163,7 @@ export default async function RequestsPage({
       </div>
 
       {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
           <Inbox className="mx-auto size-8 text-zinc-600" />
           <p className="mt-3 text-sm text-zinc-400">
             {view === "inbox"

@@ -173,7 +173,7 @@ export default async function MeetingPage({
             {related.map((request) => (
               <div
                 key={request.id}
-                className="rounded-xl border border-line bg-panel-2/60 px-3 py-2.5"
+                className="rounded-xl border border-line bg-panel-2 px-3 py-2.5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Link
