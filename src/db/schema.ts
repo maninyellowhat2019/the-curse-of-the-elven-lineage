@@ -1,5 +1,6 @@
 import {
   boolean,
+  date,
   index,
   integer,
   jsonb,
@@ -204,3 +205,78 @@ export const notes = pgTable(
 );
 
 export type Note = typeof notes.$inferSelect;
+
+/** Статус запроса между участниками кампании. */
+export type RequestStatus = "PENDING" | "DONE";
+
+export const meetings = pgTable(
+  "meetings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    /** Автор записи: он и мастер могут менять дату и удалять встречу. */
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+
+    /** Дата прошедшей игры, формат YYYY-MM-DD (без времени). */
+    meetingDate: date("meeting_date").notNull(),
+    /** Сюжет прошедшей игры. Заполнять и править может любой участник кампании. */
+    summary: text("summary").notNull().default(""),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("meetings_campaign_idx").on(table.campaignId),
+    index("meetings_date_idx").on(table.meetingDate),
+    index("meetings_author_idx").on(table.createdBy),
+  ],
+);
+
+export type Meeting = typeof meetings.$inferSelect;
+
+export const requests = pgTable(
+  "requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    /** Встреча, в рамках которой возник запрос. Удалить встречу с запросами нельзя. */
+    meetingId: uuid("meeting_id")
+      .notNull()
+      .references(() => meetings.id, { onDelete: "restrict" }),
+    /** Создатель запроса. Только он может удалить запрос. */
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Адресат: отвечает на запрос и меняет статус. Не может быть создателем. */
+    assignedTo: uuid("assigned_to")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    /** Публичный запрос виден всем; личный — создателю и адресату. */
+    isPublic: boolean("is_public").notNull().default(false),
+    status: text("status").$type<RequestStatus>().notNull().default("PENDING"),
+    /** Ответ адресата. Один текст, его можно изменить. */
+    answer: text("answer").notNull().default(""),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("requests_campaign_idx").on(table.campaignId),
+    index("requests_meeting_idx").on(table.meetingId),
+    index("requests_author_idx").on(table.createdBy),
+    index("requests_assignee_idx").on(table.assignedTo),
+    index("requests_status_idx").on(table.status),
+  ],
+);
+
+export type GameRequest = typeof requests.$inferSelect;

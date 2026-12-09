@@ -35,7 +35,6 @@ export const SECTIONS: Section[] = [
     label: "Мир",
     description: "Государства, расы, локации и история мира",
     icon: Globe,
-    inMobileNav: true,
     status: "soon",
   },
   {
@@ -49,9 +48,10 @@ export const SECTIONS: Section[] = [
   {
     href: "/calendar",
     label: "Календарь",
-    description: "Даты игр, итоги прошедших встреч и запросы мастеру",
+    description: "Даты игр, итоги прошедших встреч и запросы между участниками",
     icon: Calendar,
-    status: "soon",
+    inMobileNav: true,
+    status: "ready",
   },
   {
     href: "/dm",
