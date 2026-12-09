@@ -33,9 +33,10 @@ export const SECTIONS: Section[] = [
   {
     href: "/world",
     label: "Мир",
-    description: "Государства, расы, локации и история мира",
+    description: "Расы, государства, боги, история и бестиарий кампании",
     icon: Globe,
-    status: "soon",
+    inMobileNav: true,
+    status: "ready",
   },
   {
     href: "/notes",

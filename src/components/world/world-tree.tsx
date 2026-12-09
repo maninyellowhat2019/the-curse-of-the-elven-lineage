@@ -1,0 +1,51 @@
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import type { WorldTreeNode } from "@/lib/world";
+import { WorldTypeIcon } from "./world-badge";
+
+function TreeItem({ node, depth }: { node: WorldTreeNode; depth: number }) {
+  const hasChildren = node.children.length > 0;
+  const link = (
+    <Link
+      href={`/world/${node.id}`}
+      className="flex min-w-0 items-center gap-1.5 rounded-lg px-1 py-1 text-sm text-zinc-400 transition hover:bg-panel-2 hover:text-zinc-100"
+    >
+      <WorldTypeIcon type={node.type} className="size-3.5 shrink-0 text-zinc-500" />
+      <span className="truncate">{node.title}</span>
+    </Link>
+  );
+
+  if (!hasChildren) {
+    return <li>{link}</li>;
+  }
+
+  return (
+    <li>
+      <details open={depth < 1} className="group">
+        <summary className="flex cursor-pointer list-none items-center gap-0.5 [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="size-3.5 shrink-0 text-zinc-600 transition group-open:rotate-90" />
+          <div className="min-w-0 flex-1">{link}</div>
+        </summary>
+        <ul className="ml-[7px] space-y-0.5 border-l border-line pl-2">
+          {node.children.map((child) => (
+            <TreeItem key={child.id} node={child} depth={depth + 1} />
+          ))}
+        </ul>
+      </details>
+    </li>
+  );
+}
+
+export function WorldTree({ nodes }: { nodes: WorldTreeNode[] }) {
+  if (nodes.length === 0) {
+    return <p className="text-sm text-zinc-500">Пока нет рас и государств.</p>;
+  }
+
+  return (
+    <ul className="space-y-0.5">
+      {nodes.map((node) => (
+        <TreeItem key={node.id} node={node} depth={0} />
+      ))}
+    </ul>
+  );
+}

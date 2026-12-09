@@ -8,7 +8,9 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type {
   Abilities,
@@ -280,3 +282,159 @@ export const requests = pgTable(
 );
 
 export type GameRequest = typeof requests.$inferSelect;
+
+/** Тип статьи о мире. */
+export type WorldArticleType =
+  | "RACE"
+  | "STATE"
+  | "SETTLEMENT"
+  | "LOCATION"
+  | "DEITY"
+  | "HISTORY"
+  | "LEGEND"
+  | "CHARACTER"
+  | "BESTIARY";
+
+/** Публичная статья, черновик (автор и мастер) или секрет (только мастер). */
+export type WorldVisibility = "PUBLIC" | "DRAFT" | "SECRET";
+
+/** Вид связи между статьями о мире. */
+export type WorldRelationKind = "DEITY" | "HABITAT" | "RELATED";
+
+export const worldArticles = pgTable(
+  "world_articles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    /** Автор статьи. Удалять и менять видимость может он или мастер. */
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+
+    type: text("type").$type<WorldArticleType>().notNull().default("RACE"),
+    title: text("title").notNull(),
+    summary: text("summary").notNull().default(""),
+    body: text("body").notNull().default(""),
+    visibility: text("visibility").$type<WorldVisibility>().notNull().default("DRAFT"),
+
+    /** Родитель в иерархии: раса → государство → город/локация. */
+    parentId: uuid("parent_id").references((): AnyPgColumn => worldArticles.id, {
+      onDelete: "restrict",
+    }),
+    /** Раса, к которой относится статья. У государства и бога совпадает с родителем. */
+    raceId: uuid("race_id").references((): AnyPgColumn => worldArticles.id, {
+      onDelete: "set null",
+    }),
+
+    /** Первая картинка — обложка, она же хранится отдельно для списка. */
+    coverUrl: text("cover_url").notNull().default(""),
+    images: jsonb("images").$type<string[]>().notNull().default([]),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("world_articles_campaign_idx").on(table.campaignId),
+    index("world_articles_author_idx").on(table.createdBy),
+    index("world_articles_parent_idx").on(table.parentId),
+    index("world_articles_race_idx").on(table.raceId),
+    index("world_articles_type_idx").on(table.type),
+    index("world_articles_visibility_idx").on(table.visibility),
+  ],
+);
+
+export type WorldArticle = typeof worldArticles.$inferSelect;
+
+/** Связи статьи с другими статьями: боги, места обитания, связанные статьи. */
+export const worldRelations = pgTable(
+  "world_relations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => worldArticles.id, { onDelete: "cascade" }),
+    targetId: uuid("target_id")
+      .notNull()
+      .references(() => worldArticles.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<WorldRelationKind>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("world_relations_source_idx").on(table.sourceId),
+    index("world_relations_target_idx").on(table.targetId),
+    uniqueIndex("world_relations_pair_idx").on(table.sourceId, table.targetId, table.kind),
+  ],
+);
+
+export type WorldRelation = typeof worldRelations.$inferSelect;
+
+/** Ссылки статьи на карточки персонажей. */
+export const worldCharacterLinks = pgTable(
+  "world_character_links",
+  {
+    articleId: uuid("article_id")
+      .notNull()
+      .references(() => worldArticles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.articleId, table.characterId] }),
+    index("world_character_links_character_idx").on(table.characterId),
+  ],
+);
+
+/** Ссылки статьи на предметы. */
+export const worldItemLinks = pgTable(
+  "world_item_links",
+  {
+    articleId: uuid("article_id")
+      .notNull()
+      .references(() => worldArticles.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.articleId, table.itemId] }),
+    index("world_item_links_item_idx").on(table.itemId),
+  ],
+);
+
+/** Справочник тегов мира. Ведёт мастер, выбирают все участники. */
+export const worldTags = pgTable(
+  "world_tags",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("world_tags_campaign_idx").on(table.campaignId),
+    uniqueIndex("world_tags_campaign_name_idx").on(table.campaignId, table.name),
+  ],
+);
+
+export type WorldTag = typeof worldTags.$inferSelect;
+
+export const worldArticleTags = pgTable(
+  "world_article_tags",
+  {
+    articleId: uuid("article_id")
+      .notNull()
+      .references(() => worldArticles.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => worldTags.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.articleId, table.tagId] }),
+    index("world_article_tags_tag_idx").on(table.tagId),
+  ],
+);
