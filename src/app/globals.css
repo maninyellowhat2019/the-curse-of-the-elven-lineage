@@ -1,22 +1,12 @@
 @import "tailwindcss";
 
-/* The dark editorial folio — single theme, shared by every route. */
+/* Folio v1.1: forest surround, parchment reading surfaces. */
 @theme {
-  --color-surface: #0c1310;
-  --color-panel: #121b16;
-  --color-panel-2: #18241d;
-  --color-line: #2a3a30;
-  --color-ink: #ede4ce;
-  --color-muted: #a8a48f;
-  --color-accent: #c9a85c;
-  --color-accent-soft: #29271a;
-  --color-accent-2: #5e8c6a;
-  --color-patina-ink: #a0c3a5;
-  --color-danger: #b4472f;
-  --color-danger-ink: #e89a85;
-  --color-rarity-rare: #93b4bb;
-  --color-rarity-very-rare: #b8a4c5;
-  --color-rarity-artifact: #d3a08d;
+  --color-surface: #151c18;
+  --color-panel: #ded2b7;
+  --color-panel-2: #f0e6d0;
+  --color-chrome: #1d2921;
+  --color-chrome-2: #29382e;
 
   --radius-xs: 2px;
   --radius-sm: 2px;
@@ -25,41 +15,98 @@
   --radius-xl: 4px;
   --radius-2xl: 4px;
   --radius-3xl: 4px;
-
-  /* Legacy utilities for routes not yet migrated to semantic classes. */
-  --color-zinc-100: #ede4ce;
-  --color-zinc-200: #ede4ce;
-  --color-zinc-300: #d8d1bd;
-  --color-zinc-400: #a8a48f;
-  --color-zinc-500: #a8a48f;
-  --color-zinc-600: #969581;
-  --color-zinc-700: #858574;
-  --color-zinc-950: #0c1310;
-  --color-red-300: #e89a85;
-  --color-red-500: #b4472f;
-  --color-emerald-200: #b7d0b9;
-  --color-emerald-300: #a0c3a5;
-  --color-emerald-400: #8eb49a;
-  --color-emerald-500: #5e8c6a;
-  --color-amber-200: #e2c98a;
-  --color-amber-300: #c9a85c;
-  --color-amber-500: #c9a85c;
 }
 
+/* Inline tokens deliberately resolve against the closest paper or forest scope.
+   This also updates the older calendar, notes and world utilities without changing
+   their structure or translating dozens of conditional class strings. */
 @theme inline {
+  --color-ink: var(--folio-ink);
+  --color-muted: var(--folio-muted);
+  --color-line: var(--folio-line);
+  --color-accent: var(--folio-accent);
+  --color-accent-soft: var(--folio-accent-soft);
+  --color-action-ink: var(--folio-action-ink);
+  --color-accent-2: var(--folio-patina);
+  --color-patina-ink: var(--folio-patina);
+  --color-danger: var(--folio-danger);
+  --color-danger-ink: var(--folio-danger);
+  --color-rarity-rare: var(--folio-rare);
+  --color-rarity-very-rare: var(--folio-very-rare);
+  --color-rarity-artifact: var(--folio-artifact);
+  --color-zinc-100: var(--folio-ink);
+  --color-zinc-200: var(--folio-ink);
+  --color-zinc-300: var(--folio-ink);
+  --color-zinc-400: var(--folio-muted);
+  --color-zinc-500: var(--folio-muted);
+  --color-zinc-600: var(--folio-muted);
+  --color-zinc-700: var(--folio-muted);
+  --color-zinc-950: var(--folio-action-ink);
+  --color-red-300: var(--folio-danger);
+  --color-red-500: var(--folio-danger);
+  --color-emerald-200: var(--folio-patina);
+  --color-emerald-300: var(--folio-patina);
+  --color-emerald-400: var(--folio-patina);
+  --color-emerald-500: var(--folio-patina);
+  --color-amber-200: var(--folio-accent);
+  --color-amber-300: var(--folio-accent);
+  --color-amber-500: var(--folio-accent);
+
   --font-sans: var(--font-folio-body, "Golos Text"), "Segoe UI", ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-folio-heading, "Cormorant Garamond"), Georgia, "Times New Roman", serif;
 }
 
 @layer base {
-  html {
+  :root {
     color-scheme: dark;
+    --folio-ink: #ede4ce;
+    --folio-muted: #c1bdab;
+    --folio-line: #687365;
+    --folio-accent: #d7ba82;
+    --folio-gilding: #d7ba82;
+    --folio-emblem-leaf: #b6b895;
+    --folio-accent-soft: #2e3b2e;
+    --folio-action-ink: #151c18;
+    --folio-patina: #a7c7ad;
+    --folio-danger: #f1aa98;
+    --folio-rare: #a8c9d2;
+    --folio-very-rare: #d0bcdf;
+    --folio-artifact: #e7b5a2;
+  }
+
+  /* A solid parchment surface owns its own text, form and status colors.
+     Scope these on the actual background elements, including legacy cards. */
+  .bg-panel, .bg-panel-2 {
+    color-scheme: light;
+    --folio-ink: #252a22;
+    --folio-muted: #4c4d40;
+    --folio-line: #a99a79;
+    --folio-accent: #684a23;
+    --folio-gilding: #795b2b;
+    --folio-emblem-leaf: #535b40;
+    --folio-accent-soft: #d3c09a;
+    --folio-action-ink: #fff6e3;
+    --folio-patina: #2b5039;
+    --folio-danger: #792d20;
+    --folio-rare: #285062;
+    --folio-very-rare: #5a3d6c;
+    --folio-artifact: #793321;
+    color: var(--folio-ink);
+  }
+
+  /* Native controls without their own background inherit the surface scheme. */
+  :where(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+    accent-color: var(--folio-accent);
+  }
+
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea).bg-panel-2 {
+    --folio-line: #887b60;
   }
 
   body {
     min-height: 100dvh;
     background-color: var(--color-surface);
-    color: var(--color-ink);
+    color: var(--folio-ink);
     font-family: var(--font-folio-body, "Golos Text"), "Segoe UI", ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
@@ -69,8 +116,8 @@
   }
 
   ::selection {
-    color: var(--color-ink);
-    background-color: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface));
+    color: var(--folio-ink);
+    background-color: var(--folio-accent-soft);
   }
 }
 
@@ -81,7 +128,7 @@
   }
 
   .folio-frame::before {
-    --corner: color-mix(in srgb, var(--color-accent) 58%, var(--color-line));
+    --corner: color-mix(in srgb, var(--folio-gilding) 58%, var(--folio-line));
     position: absolute;
     inset: 3px;
     content: "";
@@ -111,8 +158,13 @@
     flex: none;
     width: 0.8rem;
     height: 0.8rem;
-    background-color: var(--color-accent);
+    background-color: var(--folio-accent);
     clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  }
+
+  /* Each chapter gets a distinct ornament; an inline SVG replaces the default star. */
+  .folio-section-title:has(.folio-mark)::before {
+    display: none;
   }
 
   .folio-section-title::after {
@@ -120,15 +172,47 @@
     flex: 1 1 1.5rem;
     min-width: 0.5rem;
     height: 1px;
-    background: var(--color-line);
+    background: var(--folio-line);
   }
 
   .folio-portrait {
     box-shadow: inset 0 0 0 2px var(--color-panel);
   }
 
+  .folio-chapter-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    color: var(--folio-accent);
+  }
+
+  .folio-chapter-label::after {
+    content: "";
+    width: 2rem;
+    height: 1px;
+    background: currentColor;
+    opacity: 0.65;
+  }
+
+  .folio-paper-shadow {
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.14);
+  }
+
+  .folio-ability-card {
+    box-shadow: inset 0 0 0 3px var(--color-panel-2), inset 0 0 0 4px var(--folio-line);
+  }
+
+  .folio-ability-score {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
   .folio-nav-active {
-    box-shadow: inset 2px 0 0 var(--color-accent);
+    box-shadow: inset 2px 0 0 var(--folio-accent);
   }
 
   /* Only desktop backgrounds are textured. No extra asset or network request. */
@@ -141,8 +225,9 @@
 
 /* Unlayered so a legacy outline-none utility cannot hide keyboard focus. */
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--folio-accent);
   outline-offset: 2px;
+  box-shadow: 0 0 0 1px var(--folio-action-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

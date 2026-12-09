@@ -15,6 +15,7 @@ export default async function DmPage() {
 
   return (
     <SectionPlaceholder
+      chapterHref="/dm"
       title="Кабинет мастера"
       description="Закрытая часть приложения. Эти материалы не попадают в общее пространство."
       planned={[

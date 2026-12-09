@@ -207,7 +207,7 @@ export default async function RequestPage({
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90 sm:w-auto"
+              className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-action-ink transition hover:bg-accent/90 sm:w-auto"
             >
               Сохранить ответ
             </button>

@@ -1,3 +1,4 @@
+import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
@@ -62,7 +63,8 @@ export default async function CharactersPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-serif text-3xl font-semibold tracking-normal sm:text-4xl">Персонажи</h1>
+          <ChapterLabel href="/characters" />
+          <h1 className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">Персонажи</h1>
           <p className="mt-1 text-sm text-muted">
             {activeTab === "npc" ? "Общие персонажи кампании." : "Персонажи участников кампании."}
           </p>
@@ -71,7 +73,7 @@ export default async function CharactersPage({
         <div className="flex flex-wrap gap-2">
           <Link
             href="/characters/new"
-            className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-surface transition hover:bg-accent/90"
+            className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
           >
             <Plus className="size-4" />
             Новый персонаж
@@ -106,7 +108,7 @@ export default async function CharactersPage({
       </div>
 
       {visible.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
           <p className="text-sm text-muted">
             {activeTab === "npc" ? "NPC пока нет." : "Здесь появятся ваши персонажи."}
           </p>
@@ -124,7 +126,7 @@ export default async function CharactersPage({
               <Link
                 href={`/characters/${item.id}`}
                 className={`folio-frame flex items-start gap-3 rounded-2xl border border-line bg-panel p-3 pr-28 transition hover:border-accent/40 hover:bg-panel-2 ${
-                  item.isHidden ? "opacity-70" : ""
+                  item.isHidden ? "border-dashed" : ""
                 }`}
               >
                 <div className="folio-portrait size-14 shrink-0 overflow-hidden rounded-xl border border-accent/30 bg-panel-2">

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { EyeOff, Shield } from "lucide-react";
 import type { Character } from "@/db/schema";
+import { FolioMark } from "@/components/folio";
+import type { FolioMarkKind } from "@/lib/sections";
 import {
   ABILITIES,
   COINS,
@@ -31,10 +33,10 @@ function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "mute
   );
 }
 
-function Block({ title, children }: { title: string; children: ReactNode }) {
+function Block({ title, children, ornament = "star" }: { title: string; children: ReactNode; ornament?: FolioMarkKind }) {
   return (
-    <section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5">
-      <h2 className="folio-section-title mb-3 font-serif text-xl font-semibold uppercase tracking-wider text-ink">{title}</h2>
+    <section className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <h2 className="folio-section-title mb-3 font-serif text-xl font-semibold uppercase tracking-wider text-ink"><FolioMark kind={ornament} className="size-5 text-accent" /><span>{title}</span></h2>
       {children}
     </section>
   );
@@ -42,9 +44,9 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="rounded-xl border border-line bg-panel-2 px-3 py-2">
-      <p className="text-[11px] uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-0.5 text-base font-semibold tabular-nums text-ink">{value}</p>
+    <div className="folio-ability-card min-w-0 rounded-xl border border-line bg-panel-2 px-3 py-3">
+      <p className="text-[11px] font-medium uppercase leading-tight tracking-wide text-muted">{label}</p>
+      <p className="folio-ability-score mt-1 break-words font-serif text-2xl font-bold leading-tight text-ink sm:text-3xl">{value}</p>
     </div>
   );
 }
@@ -79,7 +81,7 @@ export function CharacterSheet({
 
   return (
     <div className="space-y-4">
-      <header className="folio-frame rounded-2xl border border-line bg-panel p-5 sm:p-6">
+      <header className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <div className="folio-portrait size-24 shrink-0 overflow-hidden rounded-2xl border border-accent/40 bg-panel-2">
             {character.portraitUrl ? (
@@ -135,13 +137,13 @@ export function CharacterSheet({
                 const skills = SKILLS.filter((skill) => skill.ability === ability.key);
 
                 return (
-                  <div key={ability.key} className="rounded-xl border border-line bg-panel-2 p-3">
-                    <div className="flex items-baseline justify-between gap-2">
+                  <div key={ability.key} className="folio-ability-card rounded-xl border border-line bg-panel-2 p-4">
+                    <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
                       <div>
-                        <p className="text-[11px] uppercase tracking-wide text-muted">{ability.label}</p>
-                        <p className="font-serif text-3xl font-semibold leading-tight tabular-nums text-ink">{score}</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{ability.label}</p>
+                        <p className="folio-ability-score font-serif text-4xl font-bold leading-none text-ink sm:text-5xl">{score}</p>
                       </div>
-                      <span className="rounded-lg bg-accent-soft px-2 py-1 text-sm font-semibold text-accent">
+                      <span className="folio-ability-score rounded-lg border border-accent/50 bg-accent-soft px-2.5 py-1 text-lg font-semibold text-ink" title="Модификатор характеристики">
                         {formatModifier(modifier)}
                       </span>
                     </div>
@@ -201,7 +203,7 @@ export function CharacterSheet({
             </p>
           </Block>
 
-          <Block title="Бой">
+          <Block title="Бой" ornament="shield">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Stat label="Хиты" value={`${character.hpCurrent} / ${character.hpMax}`} />
               <Stat label="Временные хиты" value={character.hpTemp} />
@@ -223,13 +225,13 @@ export function CharacterSheet({
           </Block>
         </>
       ) : character.kind === "PC" ? (
-        <div className="flex items-start gap-3 rounded-2xl border border-dashed border-line bg-panel/50 p-4 text-sm text-muted">
+        <div className="flex items-start gap-3 rounded-2xl border border-dashed border-line bg-panel p-4 text-sm text-muted">
           <Shield className="mt-0.5 size-4 shrink-0 text-muted" />
           Характеристики, здоровье, снаряжение и заметки видит только владелец персонажа.
         </div>
       ) : null}
 
-      <Block title="Атаки">
+      <Block title="Атаки" ornament="shield">
         {character.attacks.length === 0 ? (
           <p className="text-sm text-muted">Нет атак.</p>
         ) : (
@@ -249,7 +251,7 @@ export function CharacterSheet({
         )}
       </Block>
 
-      <Block title="Заклинания">
+      <Block title="Заклинания" ornament="moon">
         {character.spellAbility !== "none" ? (
           <p className="mb-3 text-sm text-muted">
             Сл спасброска: <span className="text-ink">{spellDc}</span>
@@ -296,7 +298,7 @@ export function CharacterSheet({
       </Block>
 
       {character.features || character.traits ? (
-        <Block title="Умения и черты">
+        <Block title="Умения и черты" ornament="star">
           <div className="space-y-4">
             {character.features ? <TextBlock text={character.features} /> : null}
             {character.traits ? <TextBlock text={character.traits} /> : null}
@@ -305,7 +307,7 @@ export function CharacterSheet({
       ) : null}
 
       {character.appearance || character.backstory ? (
-        <Block title="Внешность и личные качества">
+        <Block title="Внешность и личные качества" ornament="star">
           <div className="space-y-4">
             {character.appearance ? <TextBlock text={character.appearance} /> : null}
             {character.backstory ? <TextBlock text={character.backstory} /> : null}
@@ -314,7 +316,7 @@ export function CharacterSheet({
       ) : null}
 
       {privateVisible ? (
-        <Block title="Снаряжение">
+        <Block title="Снаряжение" ornament="diamond">
           {character.equipment ? (
             <TextBlock text={character.equipment} />
           ) : (
@@ -333,7 +335,7 @@ export function CharacterSheet({
       ) : null}
 
       {isOwner ? (
-        <Block title="Заметки">
+        <Block title="Заметки" ornament="quill">
           {character.notes ? (
             <TextBlock text={character.notes} />
           ) : (

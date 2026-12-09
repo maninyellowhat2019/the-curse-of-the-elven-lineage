@@ -14,7 +14,7 @@ export default function RegisterPage() {
   return (
     <form
       action={formAction}
-      className="space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-xl shadow-black/20"
+      className="folio-frame space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-xl shadow-black/20"
     >
       <div className="space-y-1">
         <h2 className="text-lg font-semibold">Регистрация</h2>

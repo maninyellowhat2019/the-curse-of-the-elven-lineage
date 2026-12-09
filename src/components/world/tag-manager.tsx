@@ -97,7 +97,7 @@ export function TagManager({ tags }: { tags: { id: string; name: string; count: 
             <button
               type="submit"
               disabled={pending}
-              className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90 disabled:opacity-60"
+              className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-action-ink transition hover:bg-accent/90 disabled:opacity-60"
             >
               {pending ? "Добавляем…" : "Добавить"}
             </button>

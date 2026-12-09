@@ -12,6 +12,7 @@ import { deleteItemAction } from "@/lib/actions/items";
 import { formatItemPrice, itemKindLabel, itemRarityLabel, type ItemRarity } from "@/lib/dnd";
 import { ItemKindIcon } from "@/components/item/item-kind-icon";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
+import { FolioMark } from "@/components/folio";
 
 export const metadata: Metadata = { title: "Предмет" };
 
@@ -28,7 +29,7 @@ const RARITY_CLASS: Record<ItemRarity, string> = {
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5">
-      <h2 className="folio-section-title mb-3 font-serif text-xl font-semibold uppercase tracking-wider text-ink">{title}</h2>
+      <h2 className="folio-section-title mb-3 font-serif text-xl font-semibold uppercase tracking-wider text-ink"><FolioMark kind="diamond" className="size-5 text-accent" /><span>{title}</span></h2>
       {children}
     </section>
   );
@@ -154,7 +155,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       ) : null}
 
       {!hasText ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-4 text-sm text-muted">
+        <div className="rounded-2xl border border-dashed border-line bg-panel p-4 text-sm text-muted">
           Описание пока не заполнено.
         </div>
       ) : null}

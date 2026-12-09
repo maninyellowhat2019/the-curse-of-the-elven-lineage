@@ -1,3 +1,4 @@
+import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
@@ -99,13 +100,14 @@ export default async function ItemsPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-serif text-3xl font-semibold tracking-normal sm:text-4xl">Предметы</h1>
+          <ChapterLabel href="/items" />
+          <h1 className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">Предметы</h1>
           <p className="mt-1 text-sm text-muted">Общий справочник игровых предметов кампании.</p>
         </div>
 
         <Link
           href="/items/new"
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-surface transition hover:bg-accent/90"
+          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           <Plus className="size-4" />
           Новый предмет
@@ -161,7 +163,7 @@ export default async function ItemsPage({
       </form>
 
       {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
           <p className="text-sm text-muted">
             {filtersActive ? "Ничего не найдено. Попробуйте изменить запрос." : "Предметов пока нет."}
           </p>

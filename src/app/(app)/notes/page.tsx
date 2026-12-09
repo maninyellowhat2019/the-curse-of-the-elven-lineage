@@ -1,3 +1,4 @@
+import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Eye, EyeOff, Globe, Lock, Pencil, Plus, Search, Trash2, X } from "lucide-react";
@@ -65,7 +66,8 @@ export default async function NotesPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Заметки</h1>
+          <ChapterLabel href="/notes" />
+          <h1 className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">Заметки</h1>
           <p className="mt-1 text-sm text-zinc-400">
             Личные записи и заметки, которыми хочется поделиться с группой.
           </p>
@@ -73,7 +75,7 @@ export default async function NotesPage({
 
         <Link
           href="/notes/new"
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90"
+          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           <Plus className="size-4" />
           Новая заметка
@@ -118,7 +120,7 @@ export default async function NotesPage({
       </form>
 
       {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
           <p className="text-sm text-zinc-400">
             {authorId
               ? "У этого автора нет доступных заметок."

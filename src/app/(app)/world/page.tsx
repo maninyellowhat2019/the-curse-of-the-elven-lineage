@@ -1,3 +1,4 @@
+import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
@@ -94,7 +95,7 @@ function SearchForm({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="submit"
-          className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90"
+          className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           Найти
         </button>
@@ -206,7 +207,8 @@ export default async function WorldPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Мир</h1>
+          <ChapterLabel href="/world" />
+          <h1 className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">Мир</h1>
           <p className="mt-1 text-sm text-zinc-400">
             Общая вики кампании: расы, государства, боги, история и существа.
           </p>
@@ -214,7 +216,7 @@ export default async function WorldPage({
 
         <Link
           href="/world/new"
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90"
+          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           <Plus className="size-4" />
           Новая статья

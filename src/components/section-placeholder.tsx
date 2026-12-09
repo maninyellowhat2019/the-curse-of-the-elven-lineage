@@ -1,20 +1,25 @@
+import { ChapterLabel } from "@/components/folio";
+
 export function SectionPlaceholder({
   title,
   description,
   planned,
+  chapterHref,
 }: {
   title: string;
   description: string;
   planned: string[];
+  chapterHref?: string;
 }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {chapterHref ? <ChapterLabel href={chapterHref} /> : null}
+        <h1 className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">{title}</h1>
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">{description}</p>
       </div>
 
-      <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-6">
+      <div className="rounded-2xl border border-dashed border-line bg-panel p-6">
         <p className="text-sm font-medium">Раздел в разработке</p>
         <p className="mt-1 text-sm text-zinc-400">Здесь появятся:</p>
         <ul className="mt-3 space-y-2 text-sm text-zinc-300">

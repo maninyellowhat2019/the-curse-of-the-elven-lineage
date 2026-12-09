@@ -1,3 +1,4 @@
+import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
@@ -63,7 +64,8 @@ export default async function CalendarPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Календарь</h1>
+          <ChapterLabel href="/calendar" />
+          <h1 className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">Календарь</h1>
           <p className="mt-1 text-sm text-zinc-400">
             Прошедшие встречи, сюжет игр и запросы между участниками кампании.
           </p>
@@ -71,7 +73,7 @@ export default async function CalendarPage() {
 
         <Link
           href="/calendar/new"
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90"
+          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           <Plus className="size-4" />
           Новая встреча
@@ -90,7 +92,7 @@ export default async function CalendarPage() {
             <span className="flex items-center gap-2 text-sm font-medium">
               Запросы мне
               {inbox.length > 0 ? (
-                <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-zinc-950">
+                <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-action-ink">
                   {inbox.length}
                 </span>
               ) : null}
@@ -120,7 +122,7 @@ export default async function CalendarPage() {
       </div>
 
       {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
           <CalendarDays className="mx-auto size-8 text-zinc-600" />
           <p className="mt-3 text-sm text-zinc-400">Записей о встречах пока нет.</p>
           <Link

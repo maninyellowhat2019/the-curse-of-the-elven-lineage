@@ -1,8 +1,12 @@
 import { BookOpen, Calendar, Globe, Home, Package, Shield, User, type LucideIcon } from "lucide-react";
 
+export type FolioMarkKind = "star" | "diamond" | "compass" | "quill" | "moon" | "shield";
+
 export type Section = {
   href: string;
   label: string;
+  chapter: string;
+  ornament: FolioMarkKind;
   description: string;
   icon: LucideIcon;
   dmOnly?: boolean;
@@ -10,12 +14,13 @@ export type Section = {
   status: "ready" | "soon";
 };
 
-export const APP_NAME = "Хроники стола";
-export const APP_TAGLINE = "Кабинет вашей кампании";
+export const APP_NAME = "Проклятье рода эльфийского";
 
 export const SECTIONS: Section[] = [
   {
     href: "/characters",
+    chapter: "I",
+    ornament: "star",
     label: "Персонажи",
     description: "Личные персонажи игроков и общие NPC кампании",
     icon: User,
@@ -24,6 +29,8 @@ export const SECTIONS: Section[] = [
   },
   {
     href: "/items",
+    chapter: "II",
+    ornament: "diamond",
     label: "Предметы",
     description: "Свойства, редкость и описания игровых предметов",
     icon: Package,
@@ -32,6 +39,8 @@ export const SECTIONS: Section[] = [
   },
   {
     href: "/world",
+    chapter: "III",
+    ornament: "compass",
     label: "Мир",
     description: "Расы, государства, боги, история и бестиарий кампании",
     icon: Globe,
@@ -40,6 +49,8 @@ export const SECTIONS: Section[] = [
   },
   {
     href: "/notes",
+    chapter: "IV",
+    ornament: "quill",
     label: "Заметки",
     description: "Личные записи и заметки, открытые для группы",
     icon: BookOpen,
@@ -48,6 +59,8 @@ export const SECTIONS: Section[] = [
   },
   {
     href: "/calendar",
+    chapter: "V",
+    ornament: "moon",
     label: "Календарь",
     description: "Даты игр, итоги прошедших встреч и запросы между участниками",
     icon: Calendar,
@@ -56,6 +69,8 @@ export const SECTIONS: Section[] = [
   },
   {
     href: "/dm",
+    chapter: "VI",
+    ornament: "shield",
     label: "Кабинет мастера",
     description: "Монстры, карты, сценарии битв и сюжетные заметки",
     icon: Shield,
@@ -65,10 +80,11 @@ export const SECTIONS: Section[] = [
 ];
 
 export const MOBILE_NAV = [
-  { href: "/", label: "Главная", icon: Home },
+  { href: "/", label: "Главная", icon: Home, ornament: null },
   ...SECTIONS.filter((section) => section.inMobileNav).map((section) => ({
     href: section.href,
     label: section.label,
     icon: section.icon,
+    ornament: section.ornament,
   })),
 ];

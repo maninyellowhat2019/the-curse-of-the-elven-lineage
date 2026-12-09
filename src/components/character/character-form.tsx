@@ -675,7 +675,7 @@ export function CharacterForm({
         <button
           type="submit"
           disabled={pending}
-          className="flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-surface transition hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-action-ink transition hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {pending ? "Сохраняем…" : mode === "edit" ? "Сохранить изменения" : "Создать персонажа"}
         </button>
