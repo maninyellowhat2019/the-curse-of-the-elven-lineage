@@ -12,7 +12,7 @@ import {
   type WorldVisibility,
 } from "@/db/schema";
 import { textExcerpt } from "./dates";
-import { WORLD_TREE_ORDER, WORLD_TREE_TYPES } from "./world-meta";
+import { canReadWorldVisibility, visibleWorldHierarchy, worldAncestorIds, WORLD_TREE_ORDER, WORLD_TREE_TYPES } from "./world-meta";
 
 export * from "./world-meta";
 
@@ -32,11 +32,7 @@ export function canReadWorldArticle(
   viewer: Viewer,
   article: Pick<WorldArticle, "createdBy" | "visibility">,
 ): boolean {
-  if (viewer.role === "DM" || article.createdBy === viewer.userId) {
-    return true;
-  }
-
-  return article.visibility === "PUBLIC";
+  return canReadWorldVisibility(viewer, article);
 }
 
 /** Править текст может любой, кому статья видна. */
@@ -115,16 +111,13 @@ export function formatWorldDateTime(value: Date): string {
 
 /** Все доступные статьи для выбора родителя, расы и связей. */
 export async function loadWorldArticleOptions(campaignId: string, viewer: Viewer) {
-  return getDb()
-    .select({
-      id: worldArticles.id,
-      title: worldArticles.title,
-      type: worldArticles.type,
-      parentId: worldArticles.parentId,
-    })
+  const rows = await getDb()
+    .select({ id: worldArticles.id, title: worldArticles.title, type: worldArticles.type,
+      parentId: worldArticles.parentId, raceId: worldArticles.raceId })
     .from(worldArticles)
     .where(and(eq(worldArticles.campaignId, campaignId), worldVisibilityFilter(viewer)))
     .orderBy(asc(worldArticles.title));
+  return visibleWorldHierarchy(rows);
 }
 
 export async function loadWorldRaceOptions(campaignId: string, viewer: Viewer) {
@@ -232,7 +225,7 @@ export function buildWorldTree(rows: WorldTreeRow[]): WorldTreeNode[] {
   for (const node of nodes.values()) {
     const parent = node.parentId ? nodes.get(node.parentId) : undefined;
 
-    if (parent) {
+    if (parent && !worldAncestorIds(rows, parent.id).has(node.id)) {
       parent.children.push(node);
     } else {
       roots.push(node);
@@ -301,27 +294,13 @@ export async function countWorldChildren(parentId: string): Promise<number> {
 /** Проверка, что кандидат в родители не является потомком текущей статьи. */
 export async function isWorldDescendant(
   campaignId: string,
-  viewer: Viewer,
+  _viewer: Viewer,
   ancestorId: string,
   candidateId: string,
 ): Promise<boolean> {
   const rows = await getDb()
     .select({ id: worldArticles.id, parentId: worldArticles.parentId })
     .from(worldArticles)
-    .where(and(eq(worldArticles.campaignId, campaignId), worldVisibilityFilter(viewer)));
-
-  const byId = new Map(rows.map((row) => [row.id, row.parentId]));
-  const seen = new Set<string>();
-  let current: string | null = candidateId;
-
-  while (current && !seen.has(current)) {
-    if (current === ancestorId) {
-      return true;
-    }
-
-    seen.add(current);
-    current = byId.get(current) ?? null;
-  }
-
-  return false;
+    .where(eq(worldArticles.campaignId, campaignId));
+  return worldAncestorIds(rows, candidateId).has(ancestorId);
 }

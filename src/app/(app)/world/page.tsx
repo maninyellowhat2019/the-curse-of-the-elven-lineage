@@ -1,19 +1,23 @@
 import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
-import { Plus, Search } from "lucide-react";
+import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { Plus, Search, Tags } from "lucide-react";
 import { getDb } from "@/db";
-import { users, worldArticles } from "@/db/schema";
+import { users, worldArticles, worldRelations } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import {
   buildWorldTree,
   formatWorldDateTime,
   isWorldArticleType,
   loadWorldRaceOptions,
+  loadWorldArticleOptions,
+  worldRaceScope,
+  isWorldId,
   loadWorldTagOptions,
   loadWorldTreeRows,
   WORLD_TYPE_LABEL,
+  WORLD_CATEGORY_LABEL,
   WORLD_TYPE_ORDER,
   worldExcerpt,
   worldVisibilityFilter,
@@ -22,9 +26,6 @@ import { WorldTypeBadge, WorldTypeIcon, WorldVisibilityBadge } from "@/component
 import { WorldTree } from "@/components/world/world-tree";
 
 export const metadata: Metadata = { title: "Мир" };
-
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const inputClass =
   "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
@@ -58,6 +59,7 @@ function SearchForm({
           type="search"
           name="q"
           defaultValue={query}
+          aria-label="Поиск по названию, описанию и тексту"
           placeholder="Поиск по названию, описанию и тексту"
           className={`${inputClass} pl-9`}
         />
@@ -115,7 +117,7 @@ function SearchForm({
 export default async function WorldPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; type?: string; race?: string; tag?: string }>;
+  searchParams: Promise<{ q?: string; type?: string; race?: string; tag?: string; page?: string }>;
 }) {
   const session = await requireSession();
 
@@ -125,14 +127,18 @@ export default async function WorldPage({
 
   const params = await searchParams;
   const viewer = { userId: session.user.id, role: session.role };
-  const query = (params.q ?? "").trim().slice(0, 100);
+  const query = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const type = isWorldArticleType(params.type) ? params.type : null;
-  const raceId = params.race && UUID_PATTERN.test(params.race) ? params.race : null;
-  const tagId = params.tag && UUID_PATTERN.test(params.tag) ? params.tag : null;
+  const raceId = isWorldId(params.race) ? params.race : null;
+  const tagId = isWorldId(params.tag) ? params.tag : null;
 
-  const races = await loadWorldRaceOptions(session.campaign.id, viewer);
-  const tags = await loadWorldTagOptions(session.campaign.id);
-  const treeRows = await loadWorldTreeRows(session.campaign.id, viewer);
+  const [races, tags, treeRows, articleOptions] = await Promise.all([
+    loadWorldRaceOptions(session.campaign.id, viewer), loadWorldTagOptions(session.campaign.id),
+    loadWorldTreeRows(session.campaign.id, viewer), loadWorldArticleOptions(session.campaign.id, viewer),
+  ]);
+  const articleById = new Map(articleOptions.map((article) => [article.id, article]));
+  const pageSize = 24;
+  const requestedPage = typeof params.page === "string" && /^\d+$/.test(params.page) ? Math.min(100000, Math.max(1, Number(params.page))) : 1;
   const tree = buildWorldTree(treeRows);
 
   const raceById = new Map(races.map((race) => [race.id, race.title]));
@@ -159,17 +165,15 @@ export default async function WorldPage({
   }
 
   if (raceId) {
-    conditions.push(
-      or(
-        eq(worldArticles.raceId, raceId),
-        sql`exists (
-          select 1 from world_relations wr
-          where wr.source_id = ${worldArticles.id}
-            and wr.kind = 'HABITAT'
-            and wr.target_id = ${raceId}
-        )`,
-      )!,
-    );
+    // Do not accept guessed hidden race IDs; include the race itself, its visible
+    // geographical descendants and bestiary articles with visible habitats there.
+    const scope = worldRaceScope(articleOptions, raceId);
+    conditions.push(scope.articleIds.length ? or(
+      inArray(worldArticles.id, scope.articleIds),
+      and(eq(worldArticles.type, "BESTIARY"), inArray(worldArticles.id,
+        getDb().select({ id: worldRelations.sourceId }).from(worldRelations)
+          .where(and(eq(worldRelations.kind, "HABITAT"), inArray(worldRelations.targetId, scope.habitatIds))))),
+    )! : sql`false`);
   }
 
   if (tagId) {
@@ -182,6 +186,21 @@ export default async function WorldPage({
     );
   }
 
+  const [countRow] = await getDb().select({ count: sql<number>`count(*)::int` }).from(worldArticles).where(and(...conditions));
+  const total = countRow?.count ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, pageCount);
+  function listUrl(changes: { type?: string | null; page?: number } = {}) {
+    const search = new URLSearchParams();
+    if (query) search.set("q", query);
+    const selectedType = changes.type === undefined ? type : changes.type;
+    if (selectedType) search.set("type", selectedType);
+    if (raceId) search.set("race", raceId);
+    if (tagId) search.set("tag", tagId);
+    if (changes.page && changes.page > 1) search.set("page", String(changes.page));
+    return `/world${search.size ? `?${search}` : ""}`;
+  }
+
   const rows = await getDb()
     .select({
       id: worldArticles.id,
@@ -192,14 +211,15 @@ export default async function WorldPage({
       bodyExcerpt: sql<string>`left(${worldArticles.body}, 400)`,
       coverUrl: worldArticles.coverUrl,
       raceId: worldArticles.raceId,
+      parentId: worldArticles.parentId,
       updatedAt: worldArticles.updatedAt,
       authorName: users.displayName,
     })
     .from(worldArticles)
     .innerJoin(users, eq(users.id, worldArticles.createdBy))
     .where(and(...conditions))
-    .orderBy(desc(worldArticles.updatedAt))
-    .limit(200);
+    .orderBy(desc(worldArticles.updatedAt), asc(worldArticles.id))
+    .limit(pageSize).offset((page - 1) * pageSize);
 
   const hasFilters = Boolean(query || type || raceId || tagId);
 
@@ -214,19 +234,29 @@ export default async function WorldPage({
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          {session.role === "DM" && <Link href="/world/tags" className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-ink hover:border-accent/60"><Tags className="size-4" /> Теги мира</Link>}
         <Link
-          href="/world/new"
+          href={type ? `/world/new?type=${type}` : "/world/new"}
           className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           <Plus className="size-4" />
           Новая статья
         </Link>
+        </div>
       </div>
 
+      <nav aria-label="Разделы энциклопедии" className="flex flex-wrap gap-2">
+        {[null, ...WORLD_TYPE_ORDER].map((kind) => <Link key={kind ?? "all"} href={listUrl({ type: kind })}
+          aria-current={type === kind ? "page" : undefined}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs transition ${type === kind ? "border-accent bg-accent-soft text-accent" : "border-line text-muted hover:border-accent hover:text-ink"}`}>
+          {kind && <WorldTypeIcon type={kind} className="size-3.5" />}{kind ? WORLD_CATEGORY_LABEL[kind] : "Все статьи"}
+        </Link>)}
+      </nav>
       <div className="lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start lg:gap-6">
         <aside className="hidden lg:block">
-          <div className="sticky top-6 rounded-2xl border border-line bg-panel p-3">
-            <h2 className="mb-2 px-1 text-xs font-medium uppercase tracking-wide text-zinc-400">
+          <div className="folio-frame sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-2xl border border-line bg-panel p-3">
+            <h2 className="mb-2 px-1 font-serif text-2xl font-semibold text-ink">
               Дерево мира
             </h2>
             <WorldTree nodes={tree} />
@@ -234,11 +264,11 @@ export default async function WorldPage({
         </aside>
 
         <div className="space-y-4">
-          <details className="rounded-2xl border border-line bg-panel p-3 lg:hidden">
+          <details className="folio-frame rounded-2xl border border-line bg-panel p-3 lg:hidden">
             <summary className="cursor-pointer text-sm font-medium text-zinc-300 [&::-webkit-details-marker]:hidden">
               Дерево мира
             </summary>
-            <div className="mt-2">
+            <div className="mt-2 max-h-[60dvh] overflow-auto">
               <WorldTree nodes={tree} />
             </div>
           </details>
@@ -254,8 +284,7 @@ export default async function WorldPage({
           />
 
           <p className="text-xs text-zinc-500">
-            Найдено статей: {rows.length}
-            {rows.length === 200 ? " (показаны первые 200)" : ""}
+            Найдено статей: {total}{total > pageSize ? ` · страница ${page} из ${pageCount}` : ""}
           </p>
 
           {rows.length === 0 ? (
@@ -276,13 +305,14 @@ export default async function WorldPage({
             <ul className="space-y-2">
               {rows.map((row) => {
                 const raceName = row.raceId ? raceById.get(row.raceId) : null;
+                const parentName = row.parentId ? articleById.get(row.parentId)?.title : null;
                 const excerpt = worldExcerpt(row.summary || row.bodyExcerpt);
 
                 return (
                   <li key={row.id}>
                     <Link
                       href={`/world/${row.id}`}
-                      className="flex gap-3 rounded-2xl border border-line bg-panel p-3 transition hover:border-accent/40 sm:gap-4 sm:p-4"
+                      className="folio-frame flex gap-3 rounded-2xl border border-line bg-panel p-3 transition hover:border-accent/70 sm:gap-4 sm:p-4"
                     >
                       {row.coverUrl ? (
                         <img
@@ -303,7 +333,7 @@ export default async function WorldPage({
                           <WorldVisibilityBadge visibility={row.visibility} />
                         </div>
 
-                        <h2 className="mt-1.5 truncate text-base font-semibold tracking-tight text-zinc-100">
+                        <h2 className="mt-1.5 break-words font-serif text-2xl font-semibold leading-tight text-ink">
                           {row.title}
                         </h2>
 
@@ -318,6 +348,7 @@ export default async function WorldPage({
                               <span aria-hidden>·</span>
                             </>
                           ) : null}
+                          {parentName && parentName !== raceName && <><span>Внутри: {parentName}</span><span aria-hidden>·</span></>}
                           <span>{row.authorName}</span>
                           <span aria-hidden>·</span>
                           <span>{formatWorldDateTime(row.updatedAt)}</span>
@@ -329,6 +360,11 @@ export default async function WorldPage({
               })}
             </ul>
           )}
+          {pageCount > 1 && <nav aria-label="Страницы списка" className="flex items-center justify-between gap-2 text-sm">
+            {page > 1 ? <Link className="rounded border border-line px-3 py-2 text-accent" href={listUrl({ page: page - 1 })}>← Предыдущая</Link> : <span />}
+            <span className="text-muted">{page} / {pageCount}</span>
+            {page < pageCount ? <Link className="rounded border border-line px-3 py-2 text-accent" href={listUrl({ page: page + 1 })}>Следующая →</Link> : <span />}
+          </nav>}
         </div>
       </div>
     </div>

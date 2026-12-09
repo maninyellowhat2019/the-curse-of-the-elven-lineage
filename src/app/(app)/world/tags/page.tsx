@@ -1,3 +1,4 @@
+import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -22,7 +23,8 @@ export default async function WorldTagsPage() {
         <Link href="/world" className="text-sm text-zinc-400 transition hover:text-zinc-200">
           ← Мир
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Теги мира</h1>
+        <div className="mt-3"><ChapterLabel href="/world" /></div>
+        <h1 className="mt-2 break-words font-serif text-3xl font-semibold leading-tight sm:text-4xl">Теги мира</h1>
         <p className="mt-1 text-sm text-zinc-400">
           Справочник тегов ведёт мастер. Игроки выбирают теги в форме статьи, а удаление тега
           убирает его из всех статей.

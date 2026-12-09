@@ -37,6 +37,11 @@ export const WORLD_TYPE_LABEL: Record<WorldArticleType, string> = {
   BESTIARY: "Существо",
 };
 
+export const WORLD_CATEGORY_LABEL: Record<WorldArticleType, string> = {
+  RACE: "Расы и народы", STATE: "Государства", SETTLEMENT: "Города и поселения", LOCATION: "Локации",
+  DEITY: "Религии и боги", HISTORY: "События и история", LEGEND: "Легенды и артефакты", CHARACTER: "Персонажи мира", BESTIARY: "Бестиарий",
+};
+
 export const WORLD_TYPE_HINT: Record<WorldArticleType, string> = {
   RACE: "Корень мира: народ, культура и территория.",
   STATE: "Государство внутри расы.",
@@ -120,4 +125,43 @@ export function worldParentTypes(type: WorldArticleType): WorldArticleType[] {
 
 export function worldTypeRequiresParent(type: WorldArticleType): boolean {
   return worldParentTypes(type).length > 0;
+}
+
+/** Проверяется до передачи идентификатора в PostgreSQL. */
+export function isWorldId(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+/** Проверка прав в чистом виде (используется и в тестах). */
+export function canReadWorldVisibility(viewer: { userId: string; role: string }, article: { createdBy: string; visibility: WorldVisibility }): boolean {
+  return viewer.role === "DM" || article.visibility === "PUBLIC" ||
+    (article.visibility === "DRAFT" && article.createdBy === viewer.userId);
+}
+
+/** Только видимые узлы: скрытые предки никогда не попадают в клиентскую модель. */
+export function visibleWorldHierarchy<T extends { id: string; parentId: string | null; raceId: string | null }>(rows: T[]): T[] {
+  const ids = new Set(rows.map((row) => row.id));
+  return rows.map((row) => ({ ...row, parentId: row.parentId && ids.has(row.parentId) ? row.parentId : null,
+    raceId: row.raceId && ids.has(row.raceId) ? row.raceId : null }));
+}
+
+export function worldAncestorIds(rows: { id: string; parentId: string | null }[], id: string): Set<string> {
+  const byId = new Map(rows.map((row) => [row.id, row.parentId]));
+  const seen = new Set<string>();
+  let current: string | null = id;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    current = byId.get(current) ?? null;
+  }
+  return seen;
+}
+
+/** Раса, её явные связи и видимая географическая ветка. */
+export function worldRaceScope(rows: { id: string; type: WorldArticleType; parentId: string | null; raceId: string | null }[], raceId: string) {
+  const visible = visibleWorldHierarchy(rows);
+  if (!visible.some((row) => row.id === raceId && row.type === "RACE")) return { articleIds: [], habitatIds: [] };
+  const articleIds = visible.filter((row) => row.id === raceId || row.raceId === raceId ||
+    (WORLD_TREE_TYPES.includes(row.type) && worldAncestorIds(visible, row.id).has(raceId))).map((row) => row.id);
+  const included = new Set(articleIds);
+  return { articleIds, habitatIds: visible.filter((row) => included.has(row.id) && (row.type === "RACE" || row.type === "LOCATION")).map((row) => row.id) };
 }

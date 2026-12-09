@@ -11,7 +11,7 @@ function TreeItem({ node, depth }: { node: WorldTreeNode; depth: number }) {
       className="flex min-w-0 items-center gap-1.5 rounded-lg px-1 py-1 text-sm text-zinc-400 transition hover:bg-panel-2 hover:text-zinc-100"
     >
       <WorldTypeIcon type={node.type} className="size-3.5 shrink-0 text-zinc-500" />
-      <span className="truncate">{node.title}</span>
+      <span className="min-w-0 break-words">{node.title}</span>
     </Link>
   );
 
@@ -21,15 +21,14 @@ function TreeItem({ node, depth }: { node: WorldTreeNode; depth: number }) {
 
   return (
     <li>
-      <details open={depth < 1} className="group">
-        <summary className="flex cursor-pointer list-none items-center gap-0.5 [&::-webkit-details-marker]:hidden">
-          <ChevronRight className="size-3.5 shrink-0 text-zinc-600 transition group-open:rotate-90" />
-          <div className="min-w-0 flex-1">{link}</div>
+      {link}
+      <details open={depth < 1} className="group ml-2">
+        <summary className="flex cursor-pointer list-none items-center gap-1 py-1 text-xs text-muted [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="size-3.5 shrink-0 transition group-open:rotate-90" />
+          <span>Ветвь ({node.children.length})</span>
         </summary>
         <ul className="ml-[7px] space-y-0.5 border-l border-line pl-2">
-          {node.children.map((child) => (
-            <TreeItem key={child.id} node={child} depth={depth + 1} />
-          ))}
+          {node.children.map((child) => <TreeItem key={child.id} node={child} depth={depth + 1} />)}
         </ul>
       </details>
     </li>
@@ -38,7 +37,7 @@ function TreeItem({ node, depth }: { node: WorldTreeNode; depth: number }) {
 
 export function WorldTree({ nodes }: { nodes: WorldTreeNode[] }) {
   if (nodes.length === 0) {
-    return <p className="text-sm text-zinc-500">Пока нет рас и государств.</p>;
+    return <p className="text-sm text-zinc-500">Пока нет видимых статей в дереве мира.</p>;
   }
 
   return (

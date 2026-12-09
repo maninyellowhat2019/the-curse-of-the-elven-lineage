@@ -2,6 +2,7 @@ import type { WorldArticle, WorldArticleType, WorldVisibility } from "@/db/schem
 import {
   isWorldArticleType,
   isWorldVisibility,
+  isWorldId,
   worldTypeRequiresParent,
 } from "./world-meta";
 
@@ -11,6 +12,8 @@ export const WORLD_BODY_LIMIT = 30_000;
 export const WORLD_IMAGE_LIMIT = 6;
 /** Ограничение на одну data-строку, чтобы не принимать гигантский payload. */
 export const WORLD_IMAGE_MAX_LENGTH = 3_000_000;
+export const WORLD_IMAGE_TOTAL_LIMIT = 3_300_000;
+export const WORLD_IMAGE_UPLOAD_TARGET = 500_000;
 export const WORLD_LINK_LIMIT = 60;
 export const WORLD_TAG_NAME_LIMIT = 40;
 
@@ -35,15 +38,12 @@ type ParseResult =
   | { ok: true; value: WorldArticleInput }
   | { ok: false; error: string };
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 function asString(value: unknown, max: number): string {
   return typeof value === "string" ? value.slice(0, max) : "";
 }
 
 function asUuid(value: unknown): string | null {
-  return typeof value === "string" && UUID_PATTERN.test(value) ? value : null;
+  return isWorldId(value) ? value : null;
 }
 
 function asUuidList(value: unknown): string[] {
@@ -72,7 +72,7 @@ function isImageDataUrl(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.length <= WORLD_IMAGE_MAX_LENGTH &&
-    /^data:image\/(?:png|jpe?g|webp);base64,/i.test(value)
+    /^data:image\/(?:png|jpe?g|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)
   );
 }
 
@@ -95,7 +95,7 @@ export function emptyWorldArticleInput(type: WorldArticleType = "RACE"): WorldAr
   };
 }
 
-export function parseWorldArticleInput(raw: unknown): ParseResult {
+export function parseWorldArticleInput(raw: unknown, editing = false, existingImages: string[] = []): ParseResult {
   if (!raw || typeof raw !== "object") {
     return { ok: false, error: "Некорректные данные статьи." };
   }
@@ -119,17 +119,40 @@ export function parseWorldArticleInput(raw: unknown): ParseResult {
 
   const parentId = asUuid(source.parentId);
 
-  if (worldTypeRequiresParent(type) && !parentId) {
+  if (!editing && worldTypeRequiresParent(type) && !parentId) {
     return { ok: false, error: "Выберите родительскую статью для этого типа." };
   }
 
-  const images = Array.isArray(source.images)
-    ? source.images.filter(isImageDataUrl).slice(0, WORLD_IMAGE_LIMIT)
-    : [];
-
-  if (Array.isArray(source.images) && source.images.length > WORLD_IMAGE_LIMIT) {
+  if (!Array.isArray(source.images) || source.images.length > WORLD_IMAGE_LIMIT) {
     return { ok: false, error: `Можно добавить не больше ${WORLD_IMAGE_LIMIT} изображений.` };
   }
+  const images: string[] = [];
+  let uploadSize = 0;
+  for (const image of source.images) {
+    // Existing images are referenced by their position, never by client-supplied URLs.
+    if (editing && image && typeof image === "object" && "existing" in image &&
+      typeof image.existing === "number" && Number.isInteger(image.existing) && image.existing >= 0 && image.existing < existingImages.length) {
+      images.push(existingImages[image.existing]);
+    } else if (isImageDataUrl(image)) {
+      images.push(image);
+      uploadSize += image.length;
+    } else {
+      return { ok: false, error: "Одно из изображений повреждено или превышает допустимый размер." };
+    }
+  }
+  if (uploadSize > WORLD_IMAGE_TOTAL_LIMIT) {
+    return { ok: false, error: "Новые изображения слишком большие. Уменьшите их или добавляйте по частям." };
+  }
+  for (const [field, limit] of [["title", WORLD_TITLE_LIMIT], ["summary", WORLD_SUMMARY_LIMIT], ["body", WORLD_BODY_LIMIT]] as const) {
+    if (typeof source[field] !== "string" || source[field].length > limit) return { ok: false, error: "Превышено ограничение длины текста." };
+  }
+  for (const field of ["tagIds", "deityIds", "habitatIds", "relatedIds", "characterIds", "itemIds"] as const) {
+    if (!Array.isArray(source[field]) || source[field].length > WORLD_LINK_LIMIT || source[field].some((id) => !isWorldId(id))) {
+      return { ok: false, error: "Некорректный список связей или превышен лимит связей." };
+    }
+  }
+  if (!isWorldVisibility(source.visibility)) return { ok: false, error: "Выберите видимость статьи." };
+  if ((source.parentId != null && !isWorldId(source.parentId)) || (source.raceId != null && !isWorldId(source.raceId))) return { ok: false, error: "Некорректная родительская статья или раса." };
 
   return {
     ok: true,
