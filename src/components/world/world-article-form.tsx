@@ -15,6 +15,8 @@ import type { EntityKind } from "@/lib/dnd";
 import type { WorldArticleType, WorldVisibility } from "@/db/schema";
 import {
   WORLD_DEITY_LINK_TYPES,
+  WORLD_CHARACTER_LINK_TYPES,
+  WORLD_ITEM_LINK_TYPES,
   WORLD_RACE_FIELD_TYPES,
   WORLD_TYPE_HINT,
   WORLD_TYPE_LABEL,
@@ -26,6 +28,9 @@ import {
 import {
   WORLD_BODY_LIMIT,
   WORLD_IMAGE_LIMIT,
+  WORLD_IMAGE_TOTAL_LIMIT,
+  WORLD_IMAGE_UPLOAD_TARGET,
+  WORLD_LINK_LIMIT,
   WORLD_SUMMARY_LIMIT,
   WORLD_TITLE_LIMIT,
   type WorldArticleInput,
@@ -39,6 +44,7 @@ export type WorldArticleOption = {
   title: string;
   type: WorldArticleType;
   parentId: string | null;
+  raceId: string | null;
 };
 
 export type WorldCharacterOption = { id: string; name: string; kind: EntityKind };
@@ -65,7 +71,7 @@ type ListKey =
 type CheckboxItem = { id: string; label: string; hint?: string };
 
 const inputClass =
-  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
+  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
 
 function Section({
   title,
@@ -77,9 +83,9 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
+    <section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5">
       <div className="mb-4">
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="font-serif text-2xl font-semibold">{title}</h2>
         {hint ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}
       </div>
       <div className="space-y-4">{children}</div>
@@ -120,18 +126,21 @@ function CheckboxGroup({
   onToggle: (id: string) => void;
   empty: string;
 }) {
+  const [query, setQuery] = useState("");
+  const visibleItems = items.filter((item) => selected.includes(item.id) || `${item.label} ${item.hint ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <details className="rounded-xl border border-line bg-panel-2">
+    <details className="rounded-xl border border-line bg-panel-2" open={selected.length ? true : undefined}>
       <summary className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-sm text-zinc-300 [&::-webkit-details-marker]:hidden">
         <span className="font-medium">{title}</span>
         <span className="text-xs text-zinc-500">{selected.length > 0 ? selected.length : ""}</span>
       </summary>
       {hint ? <p className="border-t border-line px-3 py-2 text-xs text-zinc-500">{hint}</p> : null}
+      {items.length > 6 && <div className="border-t border-line p-2"><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск по названию" aria-label={`Поиск: ${title}`} className={inputClass} /></div>}
       <div className="max-h-56 space-y-0.5 overflow-y-auto border-t border-line p-2">
         {items.length === 0 ? (
           <p className="px-2 py-1.5 text-xs text-zinc-500">{empty}</p>
         ) : (
-          items.map((item) => (
+          visibleItems.length === 0 ? <p className="px-2 py-1.5 text-xs text-muted">Ничего не найдено.</p> : visibleItems.map((item) => (
             <label
               key={item.id}
               className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-sm transition hover:bg-panel"
@@ -139,11 +148,12 @@ function CheckboxGroup({
               <input
                 type="checkbox"
                 checked={selected.includes(item.id)}
+                disabled={!selected.includes(item.id) && selected.length >= WORLD_LINK_LIMIT}
                 onChange={() => onToggle(item.id)}
                 className="mt-0.5 size-4 shrink-0 accent-emerald-400"
               />
               <span className="min-w-0">
-                <span className="block truncate text-zinc-200">{item.label}</span>
+                <span className="block break-words text-ink">{item.label}</span>
                 {item.hint ? <span className="block text-xs text-zinc-500">{item.hint}</span> : null}
               </span>
             </label>
@@ -160,15 +170,28 @@ export function WorldArticleForm({
   articleId,
   options,
   canCreateSecret,
+  canChangeVisibility = true,
+  preserveParent = false,
+  revision,
 }: {
   initial: WorldArticleInput;
   mode: "create" | "edit";
   articleId?: string;
   options: WorldFormOptions;
   canCreateSecret: boolean;
+  canChangeVisibility?: boolean;
+  preserveParent?: boolean;
+  revision?: string;
 }) {
   const [value, setValue] = useState<WorldArticleInput>(initial);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const newImageSize = (images: string[]) => images.reduce((sum, image) => sum + (initial.images.includes(image) ? 0 : image.length), 0);
+  const imageTotal = newImageSize(value.images);
+  const payload = { ...value, images: value.images.map((image) => {
+    const index = mode === "edit" ? initial.images.indexOf(image) : -1;
+    return index >= 0 ? { existing: index } : image;
+  }) };
   const [state, formAction, pending] = useActionState<WorldActionState, FormData>(
     mode === "edit" ? updateWorldArticleAction : createWorldArticleAction,
     {},
@@ -181,6 +204,7 @@ export function WorldArticleForm({
   function toggleId(key: ListKey, id: string) {
     setValue((previous) => {
       const list = previous[key];
+      if (!list.includes(id) && list.length >= WORLD_LINK_LIMIT) return previous;
       const next = list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
 
       return { ...previous, [key]: next };
@@ -188,16 +212,24 @@ export function WorldArticleForm({
   }
 
   function changeType(next: WorldArticleType) {
-    setValue((previous) => ({
-      ...previous,
-      type: next,
-      parentId: null,
-      raceId: null,
-      deityIds: [],
-      habitatIds: [],
-      characterIds: [],
-      itemIds: [],
-    }));
+    setValue((previous) => {
+      const parent = options.articles.find((row) => row.id === previous.parentId);
+      return { ...previous, type: next,
+        parentId: parent && worldParentTypes(next).includes(parent.type) ? parent.id : null,
+        raceId: WORLD_RACE_FIELD_TYPES.has(next) ? previous.raceId : null,
+        deityIds: WORLD_DEITY_LINK_TYPES.has(next) ? previous.deityIds : [],
+        habitatIds: next === "BESTIARY" ? previous.habitatIds : [],
+        characterIds: WORLD_CHARACTER_LINK_TYPES.has(next) ? previous.characterIds : [],
+        itemIds: WORLD_ITEM_LINK_TYPES.has(next) ? previous.itemIds : [],
+      };
+    });
+  }
+
+  function changeParent(id: string | null) {
+    const parent = options.articles.find((row) => row.id === id);
+    setValue((previous) => ({ ...previous, parentId: id,
+      raceId: WORLD_RACE_FIELD_TYPES.has(previous.type) && !previous.raceId && parent
+        ? (parent.type === "RACE" ? parent.id : parent.raceId) : previous.raceId }));
   }
 
   const parentTypes = worldParentTypes(value.type);
@@ -246,11 +278,11 @@ export function WorldArticleForm({
   );
 
   const deityOptions = options.articles
-    .filter((article) => article.type === "DEITY")
+    .filter((article) => article.type === "DEITY" && article.id !== articleId)
     .map((article) => ({ id: article.id, label: article.title }));
 
   const habitatOptions = options.articles
-    .filter((article) => article.type === "RACE" || article.type === "LOCATION")
+    .filter((article) => article.id !== articleId && (article.type === "RACE" || article.type === "LOCATION"))
     .map((article) => ({
       id: article.id,
       label: article.title,
@@ -266,35 +298,33 @@ export function WorldArticleForm({
     }));
 
   async function handleImage(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-
-    if (!file) {
-      return;
-    }
-
-    if (!file.type.startsWith("image/")) {
-      setImageError("Выберите файл изображения.");
-      return;
-    }
-
-    if (file.size > 12 * 1024 * 1024) {
-      setImageError("Файл слишком большой: до 12 МБ.");
-      return;
-    }
-
-    if (value.images.length >= WORLD_IMAGE_LIMIT) {
-      setImageError(`Можно добавить не больше ${WORLD_IMAGE_LIMIT} изображений.`);
-      return;
-    }
-
+    if (!files.length || imageBusy) return;
+    setImageBusy(true);
+    setImageError(null);
+    const next = [...value.images];
+    const errors: string[] = [];
     try {
-      const dataUrl = await imageFileToDataUrl(file, 1280, 0.82);
-      update("images", [...value.images, dataUrl]);
-      setImageError(null);
-    } catch (error) {
-      setImageError(error instanceof Error ? error.message : "Не удалось обработать изображение.");
-    }
+      for (const file of files) {
+        if (next.length >= WORLD_IMAGE_LIMIT) { errors.push(`Можно добавить не больше ${WORLD_IMAGE_LIMIT} изображений.`); break; }
+        if (!file.type.startsWith("image/") || file.size > 12 * 1024 * 1024) { errors.push(`${file.name}: выберите изображение до 12 МБ.`); continue; }
+        try {
+          let dataUrl = await imageFileToDataUrl(file, 1280, 0.82);
+          for (const quality of [0.72, 0.6, 0.48]) {
+            if (dataUrl.length <= WORLD_IMAGE_UPLOAD_TARGET) break;
+            dataUrl = await imageFileToDataUrl(file, 1280, quality);
+          }
+          if (dataUrl.length > WORLD_IMAGE_UPLOAD_TARGET) dataUrl = await imageFileToDataUrl(file, 960, 0.65);
+          if (newImageSize(next) + (initial.images.includes(dataUrl) ? 0 : dataUrl.length) > WORLD_IMAGE_TOTAL_LIMIT) {
+            errors.push(`${file.name}: превышен общий размер галереи.`); continue;
+          }
+          next.push(dataUrl);
+        } catch { errors.push(`${file.name}: не удалось обработать изображение.`); }
+      }
+      update("images", next);
+      setImageError(errors.length ? errors.join(" ") : null);
+    } finally { setImageBusy(false); }
   }
 
   function moveImage(index: number, direction: -1 | 1) {
@@ -318,7 +348,7 @@ export function WorldArticleForm({
     {
       value: "DRAFT",
       icon: FilePen,
-      hint: "Видна автору и мастеру, пока вы не опубликуете статью.",
+      hint: "Видна автору и мастеру, до публикации статьи.",
     },
     {
       value: "SECRET",
@@ -329,8 +359,8 @@ export function WorldArticleForm({
 
   return (
     <form action={formAction} noValidate className="space-y-4">
-      <input type="hidden" name="payload" value={JSON.stringify(value)} />
-      {articleId ? <input type="hidden" name="id" value={articleId} /> : null}
+      <input type="hidden" name="payload" value={JSON.stringify(payload)} />
+      {articleId ? <><input type="hidden" name="id" value={articleId} /><input type="hidden" name="revision" value={revision ?? ""} /></> : null}
 
       {state.error ? (
         <p
@@ -356,7 +386,7 @@ export function WorldArticleForm({
           </select>
         </Field>
 
-        <Field label="Название" hint={`До ${WORLD_TITLE_LIMIT} символов, уникально в кампании`}>
+        <Field label="Название" hint={`До ${WORLD_TITLE_LIMIT} символов, уникально среди доступных вам статей`}>
           <input
             type="text"
             value={value.title}
@@ -393,7 +423,7 @@ export function WorldArticleForm({
         </Field>
       </Section>
 
-      <Section
+      {(parentRequired || WORLD_RACE_FIELD_TYPES.has(value.type)) && <Section
         title="Иерархия и раса"
         hint="Раса — корень мира. Государство и бог входят в расу, город и локация — в расу, государство или другую локацию."
       >
@@ -408,16 +438,17 @@ export function WorldArticleForm({
           >
             <select
               value={value.parentId ?? ""}
-              onChange={(event) => update("parentId", event.target.value || null)}
+              onChange={(event) => changeParent(event.target.value || null)}
               className={inputClass}
             >
-              <option value="">Выберите родителя</option>
+              <option value="">{preserveParent && value.type === initial.type ? "Оставить прежнего родителя" : "Выберите родителя"}</option>
               {parentOptions.map((article) => (
                 <option key={article.id} value={article.id}>
                   {article.title} — {WORLD_TYPE_LABEL[article.type]}
                 </option>
               ))}
             </select>
+            {!parentOptions.length && !(preserveParent && value.type === initial.type) && <span className="block text-sm text-danger-ink">Сначала создайте подходящую родительскую статью.</span>}
           </Field>
         ) : (
           <p className="rounded-xl border border-line bg-panel-2 px-3 py-2.5 text-sm text-zinc-500">
@@ -445,7 +476,7 @@ export function WorldArticleForm({
             Раса определяется родительской статьёй.
           </p>
         ) : null}
-      </Section>
+      </Section>}
 
       <Section title="Связи" hint="Связи показываются на карточке статьи и помогают переходить между материалами мира.">
         {WORLD_DEITY_LINK_TYPES.has(value.type) ? (
@@ -470,7 +501,7 @@ export function WorldArticleForm({
           />
         ) : null}
 
-        {["SETTLEMENT", "LOCATION", "HISTORY", "LEGEND", "CHARACTER"].includes(value.type) ? (
+        {WORLD_CHARACTER_LINK_TYPES.has(value.type) ? (
           <CheckboxGroup
             title="Персонажи"
             hint="Ссылки на карточки из раздела «Персонажи»."
@@ -485,7 +516,7 @@ export function WorldArticleForm({
           />
         ) : null}
 
-        {["STATE", "SETTLEMENT", "LOCATION", "HISTORY", "LEGEND", "CHARACTER"].includes(value.type) ? (
+        {WORLD_ITEM_LINK_TYPES.has(value.type) ? (
           <CheckboxGroup
             title="Предметы"
             hint="Ссылки на карточки из раздела «Предметы»."
@@ -511,11 +542,12 @@ export function WorldArticleForm({
       </Section>
 
       <Section title="Теги" hint="Теги ведёт мастер; здесь можно выбрать подходящие.">
+        {canCreateSecret && <Link href="/world/tags" target="_blank" rel="noopener noreferrer" className="inline-block text-sm text-accent underline underline-offset-2">Управление тегами (новая вкладка)</Link>}
         {options.tags.length === 0 ? (
           <p className="text-sm text-zinc-500">
             Тегов пока нет.{" "}
             {canCreateSecret ? (
-              <Link href="/world/tags" className="text-accent hover:underline">
+              <Link href="/world/tags" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
                 Добавить теги
               </Link>
             ) : (
@@ -530,7 +562,7 @@ export function WorldArticleForm({
               return (
                 <label
                   key={tag.id}
-                  className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition ${
+                  className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition focus-within:ring-2 focus-within:ring-accent/50 ${
                     checked
                       ? "border-accent/50 bg-accent-soft text-accent"
                       : "border-line bg-panel-2 text-zinc-400 hover:border-accent/30"
@@ -539,6 +571,7 @@ export function WorldArticleForm({
                   <input
                     type="checkbox"
                     checked={checked}
+                    disabled={!checked && value.tagIds.length >= WORLD_LINK_LIMIT}
                     onChange={() => toggleId("tagIds", tag.id)}
                     className="sr-only"
                   />
@@ -554,6 +587,8 @@ export function WorldArticleForm({
         title="Изображения"
         hint={`До ${WORLD_IMAGE_LIMIT} штук. Первое станет обложкой, его видно в списке.`}
       >
+        <p className="text-xs text-muted">{value.images.length} из {WORLD_IMAGE_LIMIT} · новые: {(imageTotal / 1_000_000).toFixed(2)} из 3,30 МБ. Изображения сжимаются до 1280 px или меньше.</p>
+        {imageTotal > WORLD_IMAGE_TOTAL_LIMIT && <p role="alert" className="text-sm text-danger-ink">Новые изображения слишком большие. Добавляйте их по частям.</p>}
         {value.images.length > 0 ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {value.images.map((source, index) => (
@@ -564,7 +599,7 @@ export function WorldArticleForm({
                 <img
                   src={source}
                   alt={`Изображение ${index + 1}`}
-                  className="aspect-video w-full object-cover"
+                  className="aspect-video w-full object-contain"
                 />
                 {index === 0 ? (
                   <span className="absolute left-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-white">
@@ -575,7 +610,7 @@ export function WorldArticleForm({
                   <button
                     type="button"
                     aria-label="Сдвинуть левее"
-                    disabled={index === 0}
+                    disabled={imageBusy || index === 0}
                     onClick={() => moveImage(index, -1)}
                     className="rounded p-1 text-white/80 transition hover:bg-white/15 hover:text-white disabled:opacity-30"
                   >
@@ -584,6 +619,7 @@ export function WorldArticleForm({
                   <button
                     type="button"
                     aria-label="Убрать изображение"
+                    disabled={imageBusy}
                     onClick={() =>
                       update(
                         "images",
@@ -597,7 +633,7 @@ export function WorldArticleForm({
                   <button
                     type="button"
                     aria-label="Сдвинуть правее"
-                    disabled={index === value.images.length - 1}
+                    disabled={imageBusy || index === value.images.length - 1}
                     onClick={() => moveImage(index, 1)}
                     className="rounded p-1 text-white/80 transition hover:bg-white/15 hover:text-white disabled:opacity-30"
                   >
@@ -616,15 +652,15 @@ export function WorldArticleForm({
         ) : null}
 
         {value.images.length < WORLD_IMAGE_LIMIT ? (
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-line bg-panel-2 px-4 py-2.5 text-sm text-zinc-300 transition hover:border-accent/40">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed focus-within:ring-2 focus-within:ring-accent/50 border-line bg-panel-2 px-4 py-2.5 text-sm text-zinc-300 transition hover:border-accent/40">
             <ImagePlus className="size-4" />
-            Добавить изображение
-            <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
+            {imageBusy ? "Обработка изображений…" : "Добавить изображения"}
+            <input type="file" multiple disabled={imageBusy} accept="image/*" onChange={handleImage} className="sr-only" />
           </label>
         ) : null}
       </Section>
 
-      <Section title="Видимость">
+      <Section title="Видимость" hint={canChangeVisibility ? undefined : "Менять видимость может только автор статьи или мастер."}>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {visibilityOptions
             .filter((option) => option.value !== "SECRET" || canCreateSecret)
@@ -635,7 +671,7 @@ export function WorldArticleForm({
               return (
                 <label
                   key={option.value}
-                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                  className={`flex items-start gap-3 rounded-xl border p-3 transition focus-within:ring-2 focus-within:ring-accent/50 ${canChangeVisibility ? "cursor-pointer" : "cursor-not-allowed"} ${
                     checked
                       ? "border-accent/50 bg-accent-soft text-zinc-100"
                       : "border-line bg-panel-2 text-zinc-400 hover:border-accent/30"
@@ -646,6 +682,7 @@ export function WorldArticleForm({
                     name="visibility"
                     value={option.value}
                     checked={checked}
+                    disabled={!canChangeVisibility}
                     onChange={() => update("visibility", option.value)}
                     className="sr-only"
                   />
@@ -664,7 +701,7 @@ export function WorldArticleForm({
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="sm:flex-1">
-          <SubmitButton pending={pending}>
+          <SubmitButton pending={pending || imageBusy || imageTotal > WORLD_IMAGE_TOTAL_LIMIT}>
             {pending
               ? "Сохраняем…"
               : mode === "edit"

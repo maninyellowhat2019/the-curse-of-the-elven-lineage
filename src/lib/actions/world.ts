@@ -13,6 +13,7 @@ import {
   worldItemLinks,
   worldRelations,
   worldTags,
+  type WorldArticle,
   type WorldArticleType,
   type WorldRelationKind,
 } from "@/db/schema";
@@ -22,8 +23,9 @@ import {
   canCreateWorldVisibility,
   canDeleteWorldArticle,
   canEditWorldArticle,
-  countWorldChildren,
-  isWorldDescendant,
+  canReadWorldArticle,
+  isWorldId,
+  worldAncestorIds,
   worldParentTypes,
   worldVisibilityFilter,
   WORLD_CHARACTER_LINK_TYPES,
@@ -34,7 +36,6 @@ import {
 } from "@/lib/world";
 import {
   parseWorldArticleInput,
-  worldTitleKey,
   type WorldArticleInput,
 } from "@/lib/world-input";
 
@@ -43,6 +44,12 @@ export type WorldActionState = { error?: string };
 type Ok<T> = { ok: true; value: T };
 type Fail = { ok: false; error: string };
 type Result<T> = Ok<T> | Fail;
+type WorldTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
+// Serialize world writes within a campaign, so title and hierarchy checks cannot race.
+async function lockWorld(tx: WorldTx, campaignId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${campaignId}, 0))`);
+}
 
 function readPayload(formData: FormData): unknown {
   const raw = formData.get("payload");
@@ -58,21 +65,12 @@ function readPayload(formData: FormData): unknown {
   }
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: string }).code === "23505"
-  );
-}
-
-async function loadVisibleWorldArticle(session: Session, id: string) {
+async function loadVisibleWorldArticle(db: WorldTx, session: Session, id: string) {
   if (!session.campaign) {
     return null;
   }
 
-  const [row] = await getDb()
+  const [row] = await db
     .select()
     .from(worldArticles)
     .where(
@@ -88,18 +86,19 @@ async function loadVisibleWorldArticle(session: Session, id: string) {
 }
 
 async function titleTaken(
+  db: WorldTx,
   campaignId: string,
   viewer: { userId: string; role: "PLAYER" | "DM" },
   title: string,
   excludeId?: string,
 ): Promise<boolean> {
-  const [row] = await getDb()
+  const [row] = await db
     .select({ id: worldArticles.id })
     .from(worldArticles)
     .where(
       and(
         eq(worldArticles.campaignId, campaignId),
-        sql`lower(${worldArticles.title}) = ${worldTitleKey(title)}`,
+        sql`lower(${worldArticles.title}) = lower(${title.trim()})`,
         worldVisibilityFilter(viewer),
         excludeId ? ne(worldArticles.id, excludeId) : undefined,
       ),
@@ -110,6 +109,7 @@ async function titleTaken(
 }
 
 async function validateParent(
+  db: WorldTx,
   session: Session,
   type: WorldArticleType,
   parentId: string | null,
@@ -127,7 +127,7 @@ async function validateParent(
     return { ok: false, error: "Выберите родительскую статью." };
   }
 
-  const [parent] = await getDb()
+  const [parent] = await db
     .select({ id: worldArticles.id, type: worldArticles.type })
     .from(worldArticles)
     .where(
@@ -152,12 +152,9 @@ async function validateParent(
       return { ok: false, error: "Статья не может быть родителем самой себе." };
     }
 
-    const cycle = await isWorldDescendant(
-      session.campaign.id,
-      { userId: session.user.id, role: session.role },
-      currentId,
-      parent.id,
-    );
+    const rows = await db.select({ id: worldArticles.id, parentId: worldArticles.parentId })
+      .from(worldArticles).where(eq(worldArticles.campaignId, session.campaign.id));
+    const cycle = worldAncestorIds(rows, parent.id).has(currentId);
 
     if (cycle) {
       return { ok: false, error: "Нельзя выбрать потомка в качестве родителя." };
@@ -168,6 +165,7 @@ async function validateParent(
 }
 
 async function validateRace(
+  db: WorldTx,
   session: Session,
   type: WorldArticleType,
   parentId: string | null,
@@ -185,7 +183,7 @@ async function validateRace(
     return { ok: true, value: null };
   }
 
-  const [race] = await getDb()
+  const [race] = await db
     .select({ id: worldArticles.id })
     .from(worldArticles)
     .where(
@@ -206,6 +204,7 @@ async function validateRace(
 }
 
 async function validateArticleLinks(
+  db: WorldTx,
   session: Session,
   ids: string[],
   allowedTypes: WorldArticleType[],
@@ -221,7 +220,7 @@ async function validateArticleLinks(
     return { ok: true, value: [] };
   }
 
-  const rows = await getDb()
+  const rows = await db
     .select({ id: worldArticles.id, type: worldArticles.type })
     .from(worldArticles)
     .where(
@@ -256,13 +255,13 @@ async function validateArticleLinks(
   return { ok: true, value };
 }
 
-async function validateTags(session: Session, ids: string[]): Promise<Result<string[]>> {
+async function validateTags(db: WorldTx, session: Session, ids: string[]): Promise<Result<string[]>> {
   if (!session.campaign || ids.length === 0) {
     return { ok: true, value: [] };
   }
 
   const unique = [...new Set(ids)];
-  const rows = await getDb()
+  const rows = await db
     .select({ id: worldTags.id })
     .from(worldTags)
     .where(and(eq(worldTags.campaignId, session.campaign.id), inArray(worldTags.id, unique)));
@@ -274,13 +273,13 @@ async function validateTags(session: Session, ids: string[]): Promise<Result<str
   return { ok: true, value: unique };
 }
 
-async function validateCharacters(session: Session, ids: string[]): Promise<Result<string[]>> {
+async function validateCharacters(db: WorldTx, session: Session, ids: string[]): Promise<Result<string[]>> {
   if (!session.campaign || ids.length === 0) {
     return { ok: true, value: [] };
   }
 
   const unique = [...new Set(ids)];
-  const rows = await getDb()
+  const rows = await db
     .select({ id: characters.id })
     .from(characters)
     .where(
@@ -298,13 +297,13 @@ async function validateCharacters(session: Session, ids: string[]): Promise<Resu
   return { ok: true, value: unique };
 }
 
-async function validateItems(session: Session, ids: string[]): Promise<Result<string[]>> {
+async function validateItems(db: WorldTx, session: Session, ids: string[]): Promise<Result<string[]>> {
   if (!session.campaign || ids.length === 0) {
     return { ok: true, value: [] };
   }
 
   const unique = [...new Set(ids)];
-  const rows = await getDb()
+  const rows = await db
     .select({ id: items.id })
     .from(items)
     .where(and(eq(items.campaignId, session.campaign.id), inArray(items.id, unique)));
@@ -335,17 +334,34 @@ type PreparedWorldArticle = {
 };
 
 async function prepareWorldArticle(
+  db: WorldTx,
   session: Session,
   value: WorldArticleInput,
-  currentId?: string,
+  existing?: WorldArticle,
 ): Promise<Result<PreparedWorldArticle>> {
-  const parent = await validateParent(session, value.type, value.parentId, currentId);
+  const currentId = existing?.id;
+  const viewer = { userId: session.user.id, role: session.role };
+  async function hiddenExistingReference(id: string | null | undefined) {
+    if (!id || !session.campaign) return null;
+    const [row] = await db.select({ id: worldArticles.id, type: worldArticles.type, createdBy: worldArticles.createdBy, visibility: worldArticles.visibility })
+      .from(worldArticles).where(and(eq(worldArticles.id, id), eq(worldArticles.campaignId, session.campaign.id))).limit(1);
+    return row && !canReadWorldArticle(viewer, row) ? row : null;
+  }
+  const unchangedType = existing?.type === value.type;
+  const hiddenParent = unchangedType && !value.parentId ? await hiddenExistingReference(existing?.parentId) : null;
+  const parent: Result<string | null> = hiddenParent && worldParentTypes(value.type).includes(hiddenParent.type)
+    ? { ok: true, value: hiddenParent.id }
+    : await validateParent(db, session, value.type, value.parentId, currentId);
 
   if (!parent.ok) {
     return parent;
   }
 
-  const race = await validateRace(session, value.type, parent.value, value.raceId);
+  const hiddenRace = unchangedType && !value.raceId && WORLD_RACE_FIELD_TYPES.has(value.type)
+    ? await hiddenExistingReference(existing?.raceId) : null;
+  const race: Result<string | null> = hiddenRace?.type === "RACE"
+    ? { ok: true, value: hiddenRace.id }
+    : await validateRace(db, session, value.type, parent.value, value.raceId);
 
   if (!race.ok) {
     return race;
@@ -354,7 +370,7 @@ async function prepareWorldArticle(
   const emptyLinks: Result<string[]> = { ok: true, value: [] };
 
   const deityIds = WORLD_DEITY_LINK_TYPES.has(value.type)
-    ? await validateArticleLinks(session, value.deityIds, ["DEITY"], currentId)
+    ? await validateArticleLinks(db, session, value.deityIds, ["DEITY"], currentId)
     : emptyLinks;
 
   if (!deityIds.ok) {
@@ -364,6 +380,7 @@ async function prepareWorldArticle(
   const habitatIds =
     value.type === "BESTIARY"
       ? await validateArticleLinks(
+          db,
           session,
           value.habitatIds,
           ["RACE", "LOCATION"],
@@ -376,6 +393,7 @@ async function prepareWorldArticle(
   }
 
   const relatedIds = await validateArticleLinks(
+    db,
     session,
     value.relatedIds,
     [
@@ -397,7 +415,7 @@ async function prepareWorldArticle(
   }
 
   const characterIds = WORLD_CHARACTER_LINK_TYPES.has(value.type)
-    ? await validateCharacters(session, value.characterIds)
+    ? await validateCharacters(db, session, value.characterIds)
     : emptyLinks;
 
   if (!characterIds.ok) {
@@ -405,14 +423,14 @@ async function prepareWorldArticle(
   }
 
   const itemIds = WORLD_ITEM_LINK_TYPES.has(value.type)
-    ? await validateItems(session, value.itemIds)
+    ? await validateItems(db, session, value.itemIds)
     : emptyLinks;
 
   if (!itemIds.ok) {
     return itemIds;
   }
 
-  const tagIds = await validateTags(session, value.tagIds);
+  const tagIds = await validateTags(db, session, value.tagIds);
 
   if (!tagIds.ok) {
     return tagIds;
@@ -445,11 +463,11 @@ function relationValues(
   kind: WorldRelationKind,
   ids: string[],
 ): { sourceId: string; targetId: string; kind: WorldRelationKind }[] {
-  return ids.map((targetId) => ({ sourceId, targetId, kind }));
+  return [...new Set(ids)].map((targetId) => ({ sourceId, targetId, kind }));
 }
 
 async function saveLinks(
-  tx: Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0],
+  tx: WorldTx,
   articleId: string,
   prepared: PreparedWorldArticle,
 ): Promise<void> {
@@ -472,7 +490,7 @@ async function saveLinks(
   if (prepared.characterIds.length > 0) {
     await tx
       .insert(worldCharacterLinks)
-      .values(prepared.characterIds.map((characterId) => ({ articleId, characterId })));
+      .values([...new Set(prepared.characterIds)].map((characterId) => ({ articleId, characterId })));
   }
 
   if (prepared.itemIds.length > 0) {
@@ -482,196 +500,143 @@ async function saveLinks(
   }
 }
 
-export async function createWorldArticleAction(
-  _prev: WorldActionState,
-  formData: FormData,
-): Promise<WorldActionState> {
-  const session = await requireSession();
-
-  if (!session.campaign) {
-    return { error: "Кампания не найдена." };
+/** Preserve relationships the editor cannot see. Never send their IDs to the browser. */
+async function preserveHiddenLinks(tx: WorldTx, session: Session, existing: WorldArticle, prepared: PreparedWorldArticle): Promise<Fail | null> {
+  const viewer = { userId: session.user.id, role: session.role };
+  const campaignId = session.campaign!.id;
+  const relations = await tx.select({ targetId: worldRelations.targetId, kind: worldRelations.kind,
+    visibility: worldArticles.visibility, createdBy: worldArticles.createdBy })
+    .from(worldRelations).innerJoin(worldArticles, eq(worldArticles.id, worldRelations.targetId))
+    .where(and(eq(worldRelations.sourceId, existing.id), eq(worldArticles.campaignId, campaignId)));
+  for (const relation of relations) {
+    if (canReadWorldArticle(viewer, relation)) continue;
+    if (relation.kind === "DEITY" && WORLD_DEITY_LINK_TYPES.has(prepared.type)) prepared.deityIds.push(relation.targetId);
+    else if (relation.kind === "HABITAT" && prepared.type === "BESTIARY") prepared.habitatIds.push(relation.targetId);
+    else if (relation.kind === "RELATED") prepared.relatedIds.push(relation.targetId);
+    else return { ok: false, error: "Нельзя изменить тип статьи: сначала проверьте её связи с другими материалами." };
   }
-
-  const parsed = parseWorldArticleInput(readPayload(formData));
-
-  if (!parsed.ok) {
-    return { error: parsed.error };
+  const hiddenCharacters = await tx.select({ id: characters.id }).from(worldCharacterLinks)
+    .innerJoin(characters, eq(characters.id, worldCharacterLinks.characterId))
+    .where(and(eq(worldCharacterLinks.articleId, existing.id), eq(characters.campaignId, campaignId),
+      eq(characters.isHidden, true), ne(characters.ownerId, session.user.id)));
+  if (hiddenCharacters.length && !WORLD_CHARACTER_LINK_TYPES.has(prepared.type)) {
+    return { ok: false, error: "Нельзя изменить тип статьи: сначала проверьте её связи с другими материалами." };
   }
-
-  if (!canCreateWorldVisibility({ userId: session.user.id, role: session.role }, parsed.value.visibility)) {
-    return { error: "Секретную статью может создать только мастер." };
-  }
-
-  if (
-    await titleTaken(
-      session.campaign.id,
-      { userId: session.user.id, role: session.role },
-      parsed.value.title,
-    )
-  ) {
-    return { error: "Статья с таким названием уже есть." };
-  }
-
-  const prepared = await prepareWorldArticle(session, parsed.value);
-
-  if (!prepared.ok) {
-    return { error: prepared.error };
-  }
-
-  let createdId: string;
-
-  try {
-    createdId = await getDb().transaction(async (tx) => {
-      const [created] = await tx
-        .insert(worldArticles)
-        .values({
-          campaignId: session.campaign!.id,
-          createdBy: session.user.id,
-          type: prepared.value.type,
-          title: prepared.value.title,
-          summary: prepared.value.summary,
-          body: prepared.value.body,
-          visibility: prepared.value.visibility,
-          parentId: prepared.value.parentId,
-          raceId: prepared.value.raceId,
-          images: prepared.value.images,
-          coverUrl: prepared.value.coverUrl,
-        })
-        .returning({ id: worldArticles.id });
-
-      await saveLinks(tx, created.id, prepared.value);
-
-      return created.id;
-    });
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      return { error: "Статья с таким названием уже есть." };
-    }
-
-    throw error;
-  }
-
-  revalidatePath("/world");
-  redirect(`/world/${createdId}`);
+  prepared.characterIds.push(...hiddenCharacters.map((row) => row.id));
+  return null;
 }
 
-export async function updateWorldArticleAction(
-  _prev: WorldActionState,
-  formData: FormData,
-): Promise<WorldActionState> {
+/** A type change must not leave children, race references or typed incoming links invalid. */
+async function validateIncomingType(tx: WorldTx, existing: WorldArticle, nextType: WorldArticleType): Promise<Fail | null> {
+  if (nextType === existing.type) return null;
+  const children = await tx.select({ type: worldArticles.type }).from(worldArticles)
+    .where(and(eq(worldArticles.campaignId, existing.campaignId), eq(worldArticles.parentId, existing.id)));
+  const [raceReference] = await tx.select({ id: worldArticles.id }).from(worldArticles)
+    .where(and(eq(worldArticles.campaignId, existing.campaignId), eq(worldArticles.raceId, existing.id))).limit(1);
+  const incoming = await tx.select({ kind: worldRelations.kind }).from(worldRelations)
+    .innerJoin(worldArticles, eq(worldArticles.id, worldRelations.sourceId))
+    .where(and(eq(worldArticles.campaignId, existing.campaignId), eq(worldRelations.targetId, existing.id)));
+  if (children.some((child) => !worldParentTypes(child.type).includes(nextType)) ||
+    (raceReference && nextType !== "RACE") || incoming.some((link) =>
+      (link.kind === "DEITY" && nextType !== "DEITY") || (link.kind === "HABITAT" && nextType !== "RACE" && nextType !== "LOCATION"))) {
+    return { ok: false, error: "Нельзя изменить тип статьи: сначала проверьте её связи и дочерние материалы." };
+  }
+  return null;
+}
+
+function articleFields(prepared: PreparedWorldArticle) {
+  const { type, title, summary, body, visibility, parentId, raceId, images, coverUrl } = prepared;
+  return { type, title, summary, body, visibility, parentId, raceId, images, coverUrl };
+}
+
+export async function createWorldArticleAction(_prev: WorldActionState, formData: FormData): Promise<WorldActionState> {
   const session = await requireSession();
-  const id = String(formData.get("id") ?? "");
-  const parsed = parseWorldArticleInput(readPayload(formData));
-
-  if (!parsed.ok) {
-    return { error: parsed.error };
-  }
-
-  const existing = await loadVisibleWorldArticle(session, id);
-
-  if (!existing) {
-    return { error: "Статья не найдена." };
-  }
-
+  if (!session.campaign) return { error: "Кампания не найдена." };
+  const campaignId = session.campaign.id;
   const viewer = { userId: session.user.id, role: session.role };
-
-  if (!canEditWorldArticle(viewer, existing)) {
-    return { error: "Нет прав на редактирование этой статьи." };
-  }
-
-  if (parsed.value.visibility !== existing.visibility) {
-    if (!canChangeWorldVisibility(viewer, existing)) {
-      return { error: "Менять видимость может только автор статьи или мастер." };
-    }
-
-    if (!canCreateWorldVisibility(viewer, parsed.value.visibility)) {
-      return { error: "Секретной статью может сделать только мастер." };
-    }
-  }
-
-  if (
-    await titleTaken(
-      session.campaign!.id,
-      { userId: session.user.id, role: session.role },
-      parsed.value.title,
-      id,
-    )
-  ) {
-    return { error: "Статья с таким названием уже есть." };
-  }
-
-  const prepared = await prepareWorldArticle(session, parsed.value, id);
-
-  if (!prepared.ok) {
-    return { error: prepared.error };
-  }
-
-  try {
-    await getDb().transaction(async (tx) => {
-      await tx
-        .update(worldArticles)
-        .set({
-          type: prepared.value.type,
-          title: prepared.value.title,
-          summary: prepared.value.summary,
-          body: prepared.value.body,
-          visibility: prepared.value.visibility,
-          parentId: prepared.value.parentId,
-          raceId: prepared.value.raceId,
-          images: prepared.value.images,
-          coverUrl: prepared.value.coverUrl,
-          updatedAt: new Date(),
-        })
-        .where(eq(worldArticles.id, id));
-
-      await tx.delete(worldRelations).where(eq(worldRelations.sourceId, id));
-      await tx.delete(worldArticleTags).where(eq(worldArticleTags.articleId, id));
-      await tx.delete(worldCharacterLinks).where(eq(worldCharacterLinks.articleId, id));
-      await tx.delete(worldItemLinks).where(eq(worldItemLinks.articleId, id));
-
-      await saveLinks(tx, id, prepared.value);
-    });
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      return { error: "Статья с таким названием уже есть." };
-    }
-
-    throw error;
-  }
-
+  const parsed = parseWorldArticleInput(readPayload(formData));
+  if (!parsed.ok) return { error: parsed.error };
+  if (!canCreateWorldVisibility(viewer, parsed.value.visibility)) return { error: "Секретную статью может создать только мастер." };
+  const result = await getDb().transaction(async (tx): Promise<Result<string>> => {
+    await lockWorld(tx, campaignId);
+    if (await titleTaken(tx, campaignId, viewer, parsed.value.title)) return { ok: false, error: "Статья с таким названием уже есть." };
+    const prepared = await prepareWorldArticle(tx, session, parsed.value);
+    if (!prepared.ok) return prepared;
+    const [created] = await tx.insert(worldArticles).values({ campaignId, createdBy: session.user.id, ...articleFields(prepared.value) })
+      .returning({ id: worldArticles.id });
+    await saveLinks(tx, created.id, prepared.value);
+    return { ok: true, value: created.id };
+  });
+  if (!result.ok) return { error: result.error };
   revalidatePath("/world");
-  revalidatePath(`/world/${id}`);
+  revalidatePath("/world/[id]", "page");
+  revalidatePath("/world/[id]/edit", "page");
+  redirect(`/world/${result.value}`);
+}
+
+export async function updateWorldArticleAction(_prev: WorldActionState, formData: FormData): Promise<WorldActionState> {
+  const session = await requireSession();
+  const id = formData.get("id");
+  if (!session.campaign || !isWorldId(id)) return { error: "Статья не найдена." };
+  const campaignId = session.campaign.id;
+  const viewer = { userId: session.user.id, role: session.role };
+  const raw = readPayload(formData);
+  const result = await getDb().transaction(async (tx): Promise<Result<string>> => {
+    await lockWorld(tx, campaignId);
+    const existing = await loadVisibleWorldArticle(tx, session, id);
+    if (!existing || !canEditWorldArticle(viewer, existing)) return { ok: false, error: "Статья не найдена." };
+    if (formData.get("revision") !== existing.updatedAt.toISOString()) {
+      return { ok: false, error: "Статья изменилась после открытия формы. Скопируйте свои правки и обновите страницу." };
+    }
+    const parsed = parseWorldArticleInput(raw, true, Array.isArray(existing.images) ? existing.images : []);
+    if (!parsed.ok) return parsed;
+    if (parsed.value.visibility !== existing.visibility) {
+      if (!canChangeWorldVisibility(viewer, existing)) return { ok: false, error: "Менять видимость может только автор статьи или мастер." };
+      if (!canCreateWorldVisibility(viewer, parsed.value.visibility)) return { ok: false, error: "Секретной статью может сделать только мастер." };
+    }
+    if (await titleTaken(tx, campaignId, viewer, parsed.value.title, id)) return { ok: false, error: "Статья с таким названием уже есть." };
+    const incomingError = await validateIncomingType(tx, existing, parsed.value.type);
+    if (incomingError) return incomingError;
+    const prepared = await prepareWorldArticle(tx, session, parsed.value, existing);
+    if (!prepared.ok) return prepared;
+    const hiddenError = await preserveHiddenLinks(tx, session, existing, prepared.value);
+    if (hiddenError) return hiddenError;
+    await tx.update(worldArticles).set({ ...articleFields(prepared.value), updatedAt: new Date() })
+      .where(and(eq(worldArticles.id, id), eq(worldArticles.campaignId, campaignId)));
+    await tx.delete(worldRelations).where(eq(worldRelations.sourceId, id));
+    await tx.delete(worldArticleTags).where(eq(worldArticleTags.articleId, id));
+    await tx.delete(worldCharacterLinks).where(eq(worldCharacterLinks.articleId, id));
+    await tx.delete(worldItemLinks).where(eq(worldItemLinks.articleId, id));
+    await saveLinks(tx, id, prepared.value);
+    return { ok: true, value: id };
+  });
+  if (!result.ok) return { error: result.error };
+  revalidatePath("/world");
+  revalidatePath("/world/[id]", "page");
+  revalidatePath("/world/[id]/edit", "page");
   redirect(`/world/${id}`);
 }
 
 export async function deleteWorldArticleAction(formData: FormData): Promise<void> {
   const session = await requireSession();
-  const id = String(formData.get("id") ?? "");
-
-  if (!session.campaign) {
-    redirect("/world");
-  }
-
-  const existing = await loadVisibleWorldArticle(session, id);
-
-  if (!existing) {
-    redirect("/world");
-  }
-
-  if (!canDeleteWorldArticle({ userId: session.user.id, role: session.role }, existing)) {
-    redirect(`/world/${id}`);
-  }
-
-  const children = await countWorldChildren(id);
-
-  if (children > 0) {
-    redirect(`/world/${id}?error=children`);
-  }
-
-  await getDb()
-    .delete(worldArticles)
-    .where(and(eq(worldArticles.id, id), eq(worldArticles.campaignId, session.campaign.id)));
-
+  const id = formData.get("id");
+  if (!session.campaign || !isWorldId(id)) redirect("/world");
+  const campaignId = session.campaign.id;
+  const result = await getDb().transaction(async (tx) => {
+    await lockWorld(tx, campaignId);
+    const existing = await loadVisibleWorldArticle(tx, session, id);
+    if (!existing) return "missing";
+    if (!canDeleteWorldArticle({ userId: session.user.id, role: session.role }, existing)) return "forbidden";
+    const [child] = await tx.select({ id: worldArticles.id }).from(worldArticles)
+      .where(and(eq(worldArticles.parentId, id), eq(worldArticles.campaignId, campaignId))).limit(1);
+    if (child) return "children";
+    await tx.delete(worldArticles).where(and(eq(worldArticles.id, id), eq(worldArticles.campaignId, campaignId)));
+    return "deleted";
+  });
+  if (result === "children") redirect(`/world/${id}?error=children`);
+  if (result === "forbidden") redirect(`/world/${id}`);
   revalidatePath("/world");
+  revalidatePath("/world/[id]", "page");
+  revalidatePath("/world/[id]/edit", "page");
   redirect("/world");
 }

@@ -18,6 +18,10 @@ import {
 import { requireSession } from "@/lib/auth";
 import {
   canDeleteWorldArticle,
+  isWorldId,
+  WORLD_TYPE_ORDER,
+  WORLD_TYPE_LABEL,
+  worldParentTypes,
   canEditWorldArticle,
   countWorldChildren,
   formatWorldDateTime,
@@ -28,6 +32,8 @@ import {
   worldVisibilityFilter,
 } from "@/lib/world";
 import { deleteWorldArticleAction } from "@/lib/actions/world";
+import { WorldGallery } from "@/components/world/world-gallery";
+import { ChapterLabel } from "@/components/folio";
 import { WorldArticleBody } from "@/components/world/world-article-body";
 import {
   WorldTypeBadge,
@@ -53,16 +59,16 @@ function LinkSection({
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-400">{title}</h2>
+    <section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <h2 className="font-serif text-2xl font-semibold text-ink">{title}</h2>
       <ul className="mt-2 flex flex-wrap gap-2">
         {links.map((link) => (
-          <li key={link.id}>
+          <li key={link.id} className="min-w-0 max-w-full">
             <Link
               href={`${hrefPrefix}${link.id}`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-panel-2 px-3 py-1.5 text-sm text-zinc-300 transition hover:border-accent/40 hover:text-accent"
+              className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-line bg-panel-2 px-3 py-1.5 text-sm text-zinc-300 transition hover:border-accent/40 hover:text-accent"
             >
-              <span>{link.label}</span>
+              <span className="min-w-0 break-words">{link.label}</span>
               {link.hint ? <span className="text-xs text-zinc-500">{link.hint}</span> : null}
             </Link>
           </li>
@@ -86,6 +92,7 @@ export default async function WorldArticlePage({
   }
 
   const { id } = await params;
+  if (!isWorldId(id)) notFound();
   const { error } = await searchParams;
   const viewer = { userId: session.user.id, role: session.role };
 
@@ -120,7 +127,7 @@ export default async function WorldArticlePage({
     notFound();
   }
 
-  const [deities, habitats, related, tags, characterLinks, itemLinks, children, path, titles, races, totalChildren] =
+  const [deities, habitats, related, tags, characterLinks, itemLinks, children, path, titles, races, totalChildren, incoming] =
     await Promise.all([
       getDb()
         .select({ id: worldArticles.id, title: worldArticles.title })
@@ -129,6 +136,7 @@ export default async function WorldArticlePage({
         .where(
           and(
             eq(worldRelations.sourceId, id),
+            eq(worldArticles.campaignId, session.campaign.id),
             eq(worldRelations.kind, "DEITY"),
             worldVisibilityFilter(viewer),
           ),
@@ -141,6 +149,7 @@ export default async function WorldArticlePage({
         .where(
           and(
             eq(worldRelations.sourceId, id),
+            eq(worldArticles.campaignId, session.campaign.id),
             eq(worldRelations.kind, "HABITAT"),
             worldVisibilityFilter(viewer),
           ),
@@ -153,6 +162,7 @@ export default async function WorldArticlePage({
         .where(
           and(
             eq(worldRelations.sourceId, id),
+            eq(worldArticles.campaignId, session.campaign.id),
             eq(worldRelations.kind, "RELATED"),
             worldVisibilityFilter(viewer),
           ),
@@ -162,7 +172,7 @@ export default async function WorldArticlePage({
         .select({ id: worldTags.id, name: worldTags.name })
         .from(worldArticleTags)
         .innerJoin(worldTags, eq(worldTags.id, worldArticleTags.tagId))
-        .where(eq(worldArticleTags.articleId, id))
+        .where(and(eq(worldArticleTags.articleId, id), eq(worldTags.campaignId, session.campaign.id)))
         .orderBy(asc(worldTags.name)),
       getDb()
         .select({
@@ -175,6 +185,7 @@ export default async function WorldArticlePage({
         .where(
           and(
             eq(worldCharacterLinks.articleId, id),
+            eq(characters.campaignId, session.campaign.id),
             or(eq(characters.isHidden, false), eq(characters.ownerId, session.user.id)),
           ),
         )
@@ -183,13 +194,17 @@ export default async function WorldArticlePage({
         .select({ id: items.id, name: items.name, kind: items.kind })
         .from(worldItemLinks)
         .innerJoin(items, eq(items.id, worldItemLinks.itemId))
-        .where(eq(worldItemLinks.articleId, id))
+        .where(and(eq(worldItemLinks.articleId, id), eq(items.campaignId, session.campaign.id)))
         .orderBy(asc(items.name)),
       loadWorldChildren(session.campaign.id, viewer, id),
       loadWorldPath(session.campaign.id, viewer, id),
       loadWorldTitleOptions(session.campaign.id, viewer),
       loadWorldRaceOptions(session.campaign.id, viewer),
       countWorldChildren(id),
+      getDb().select({ id: worldArticles.id, title: worldArticles.title, type: worldArticles.type, kind: worldRelations.kind })
+        .from(worldRelations).innerJoin(worldArticles, eq(worldArticles.id, worldRelations.sourceId))
+        .where(and(eq(worldRelations.targetId, id), eq(worldArticles.campaignId, session.campaign.id), worldVisibilityFilter(viewer)))
+        .orderBy(asc(worldArticles.title)),
     ]);
 
   const raceName = article.raceId
@@ -270,12 +285,12 @@ export default async function WorldArticlePage({
           const last = index === path.length - 1;
 
           return (
-            <span key={node.id} className="flex items-center gap-1">
+            <span key={node.id} className="flex min-w-0 max-w-full items-center gap-1 break-words">
               <span aria-hidden>/</span>
               {last ? (
-                <span className="text-zinc-300">{node.title}</span>
+                <span className="min-w-0 break-words text-zinc-300">{node.title}</span>
               ) : (
-                <Link href={`/world/${node.id}`} className="transition hover:text-accent">
+                <Link href={`/world/${node.id}`} className="min-w-0 break-words transition hover:text-accent">
                   {node.title}
                 </Link>
               )}
@@ -284,20 +299,23 @@ export default async function WorldArticlePage({
         })}
       </nav>
 
-      <article className="rounded-2xl border border-line bg-panel p-4 sm:p-6">
+      <article className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-6">
+        <ChapterLabel href="/world" />
         <div className="flex flex-wrap gap-1.5">
           <WorldTypeBadge type={article.type} />
           <WorldVisibilityBadge visibility={article.visibility} />
         </div>
 
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">{article.title}</h1>
+        <h1 className="mt-2 break-words font-serif text-4xl font-semibold leading-tight sm:text-5xl">{article.title}</h1>
 
         {article.summary.trim() ? (
           <p className="mt-2 text-sm leading-relaxed text-zinc-300">{article.summary}</p>
         ) : null}
 
         <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-zinc-400">
-          <span>{article.authorName}</span>
+          <span>Автор: {article.authorName}</span>
+          <span aria-hidden>·</span>
+          <span className="text-xs text-muted">Создано {formatWorldDateTime(article.createdAt)}</span>
           <span aria-hidden>·</span>
           <span className="text-xs text-zinc-500">
             Обновлено {formatWorldDateTime(article.updatedAt)}
@@ -315,28 +333,7 @@ export default async function WorldArticlePage({
           ) : null}
         </p>
 
-        {images.length > 0 ? (
-          <div className="mt-4 space-y-2">
-            <img
-              src={images[0]}
-              alt={article.title}
-              className="max-h-96 w-full rounded-xl border border-line object-cover"
-            />
-            {images.length > 1 ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {images.slice(1).map((source, index) => (
-                  <img
-                    key={`${index}-${source.slice(0, 24)}`}
-                    src={source}
-                    alt={`${article.title}: изображение ${index + 2}`}
-                    loading="lazy"
-                    className="aspect-video w-full rounded-xl border border-line object-cover"
-                  />
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        {images.length > 0 && <WorldGallery images={images} title={article.title} />}
 
         <div className="mt-5 border-t border-line pt-4">
           <WorldArticleBody body={article.body} titles={titles} selfId={article.id} />
@@ -395,9 +392,16 @@ export default async function WorldArticlePage({
         hrefPrefix="/world/"
       />
 
-      {children.length > 0 ? (
-        <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-400">Внутри</h2>
+      <LinkSection title="Обитают здесь" links={incoming.filter((item) => item.kind === "HABITAT" && item.type === "BESTIARY").map((item) => ({ id: item.id, label: item.title }))} hrefPrefix="/world/" />
+      <LinkSection title="Упоминают эту статью" links={[...new Map(incoming.filter((item) => item.kind !== "HABITAT").map((item) => [item.id, { id: item.id, label: item.title, hint: WORLD_TYPE_LABEL[item.type] }])).values()]} hrefPrefix="/world/" />
+      {article.type === "RACE" && <Link href={`/world?race=${article.id}`} className="inline-flex rounded border border-line bg-panel-2 px-3 py-2 text-sm text-accent hover:border-accent">Все статьи этой расы →</Link>}
+      {children.length > 0 || WORLD_TYPE_ORDER.some((type) => worldParentTypes(type).includes(article.type)) ? (
+        <section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5">
+          <h2 className="font-serif text-2xl font-semibold text-ink">Внутри</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {WORLD_TYPE_ORDER.filter((type) => worldParentTypes(type).includes(article.type)).map((type) => <Link key={type} href={`/world/new?type=${type}&parent=${article.id}`} className="rounded border border-line bg-panel-2 px-3 py-2 text-xs text-accent hover:border-accent">+ {WORLD_TYPE_LABEL[type]}</Link>)}
+          </div>
+          {children.length === 0 && <p className="mt-3 text-sm text-muted">Пока нет доступных дочерних статей.</p>}
           <ul className="mt-2 space-y-1.5">
             {children.map((child) => (
               <li key={child.id}>
@@ -406,7 +410,7 @@ export default async function WorldArticlePage({
                   className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40 hover:text-accent"
                 >
                   <WorldTypeBadge type={child.type} />
-                  <span>{child.title}</span>
+                  <span className="min-w-0 break-words">{child.title}</span>
                 </Link>
               </li>
             ))}
