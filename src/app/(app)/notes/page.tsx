@@ -1,7 +1,8 @@
-import { ChapterLabel } from "@/components/folio";
+import { ChapterLabel, FolioMark } from "@/components/folio";
+import { NoteSeal } from "@/components/folio-journal";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Eye, EyeOff, Globe, Lock, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Eye, EyeOff, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { notes, users } from "@/db/schema";
@@ -19,10 +20,10 @@ import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 export const metadata: Metadata = { title: "Заметки" };
 
 const inputClass =
-  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
+  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2.5 text-base text-ink outline-none transition placeholder:text-muted focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
 
 const actionClass =
-  "inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel-2 px-2.5 py-1.5 text-xs text-zinc-400 transition hover:border-accent/40 hover:text-zinc-200";
+  "inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-panel-2 px-2.5 py-2 text-xs text-muted transition hover:border-accent/40 hover:text-ink";
 
 export default async function NotesPage({
   searchParams,
@@ -32,7 +33,7 @@ export default async function NotesPage({
   const session = await requireSession();
 
   if (!session.campaign) {
-    return <p className="text-sm text-zinc-400">Кампания не найдена.</p>;
+    return <p className="text-sm text-muted">Кампания не найдена.</p>;
   }
 
   const params = await searchParams;
@@ -68,21 +69,22 @@ export default async function NotesPage({
         <div>
           <ChapterLabel href="/notes" />
           <h1 className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">Заметки</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-muted">
             Личные записи и заметки, которыми хочется поделиться с группой.
           </p>
         </div>
 
         <Link
           href="/notes/new"
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
+          className="inline-flex items-center gap-2 min-h-11 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           <Plus className="size-4" />
           Новая заметка
         </Link>
       </div>
 
-      <form action="/notes" className="rounded-2xl border border-line bg-panel p-3 sm:p-4">
+      <form action="/notes" className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
+        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-accent">Фильтр по автору</p>
         <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
           <select
             name="author"
@@ -101,7 +103,7 @@ export default async function NotesPage({
 
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-ink transition hover:border-accent/40"
           >
             <Search className="size-4" />
             Показать
@@ -111,7 +113,7 @@ export default async function NotesPage({
         {authorId ? (
           <Link
             href="/notes"
-            className="mt-2 inline-flex items-center gap-1.5 text-xs text-zinc-500 transition hover:text-zinc-200"
+            className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted transition hover:text-ink"
           >
             <X className="size-3.5" />
             Сбросить фильтр
@@ -119,9 +121,18 @@ export default async function NotesPage({
         ) : null}
       </form>
 
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="folio-section-title min-w-0 flex-1 font-serif text-2xl font-semibold sm:text-3xl">
+          <FolioMark kind="quill" className="size-6 text-accent" />
+          Архив записей
+        </h2>
+        <span className="text-xs tabular-nums text-muted">Записей: {rows.length}</span>
+      </div>
+
       {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
-          <p className="text-sm text-zinc-400">
+        <div className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-8 text-center">
+          <FolioMark kind="quill" className="mx-auto mb-3 size-8 text-accent" />
+          <p className="text-sm text-muted">
             {authorId
               ? "У этого автора нет доступных заметок."
               : "Заметок пока нет. Начните с итогов последней встречи."}
@@ -134,42 +145,34 @@ export default async function NotesPage({
           </Link>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid gap-4 xl:grid-cols-2">
           {rows.map((note) => {
             const editable = canEditNote(viewer, note);
             const excerpt = noteExcerpt(note.body);
 
             return (
-              <article key={note.id} className="rounded-2xl border border-line bg-panel p-4">
-                <Link
-                  href={`/notes/${note.id}`}
-                  className="block truncate font-medium transition hover:text-accent"
-                >
-                  {note.title}
-                </Link>
+              <article key={note.id} className="folio-frame folio-paper-shadow flex min-w-0 flex-col rounded-2xl border border-line bg-panel p-4 sm:p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <FolioMark kind="quill" className="size-6 text-accent" />
+                  <NoteSeal isPublic={note.isPublic} />
+                </div>
+                <h3 className="break-words font-serif text-2xl font-semibold leading-tight">
+                  <Link href={`/notes/${note.id}`} className="transition hover:text-accent">{note.title}</Link>
+                </h3>
 
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                   <span className="truncate">{note.authorName}</span>
                   <span aria-hidden>·</span>
                   <span>{formatNoteDate(note.updatedAt)}</span>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] uppercase tracking-wide ${
-                      note.isPublic
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                        : "border-line bg-panel-2 text-zinc-400"
-                    }`}
-                  >
-                    {note.isPublic ? <Globe className="size-3" /> : <Lock className="size-3" />}
-                    {note.isPublic ? "Публичная" : "Личная"}
-                  </span>
                 </div>
 
                 {excerpt ? (
-                  <p className="mt-2 line-clamp-2 text-sm text-zinc-400">{excerpt}</p>
+                  <p className="mt-3 line-clamp-3 break-words text-sm leading-relaxed text-ink">{excerpt}</p>
                 ) : null}
 
+                <div className="flex-1" />
                 {editable ? (
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
                     <form action={toggleNoteVisibilityAction}>
                       <input type="hidden" name="id" value={note.id} />
                       <button type="submit" className={actionClass}>
@@ -187,7 +190,7 @@ export default async function NotesPage({
                       <input type="hidden" name="id" value={note.id} />
                       <ConfirmDeleteButton
                         message="Удалить заметку? Действие необратимо."
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs text-red-300 transition hover:bg-red-500/20"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-2 text-xs text-danger-ink transition hover:bg-danger/20"
                       >
                         <Trash2 className="size-3.5" />
                         Удалить

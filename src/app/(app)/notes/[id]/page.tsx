@@ -1,8 +1,10 @@
+import { ChapterLabel } from "@/components/folio";
+import { JournalRule, NoteSeal } from "@/components/folio-journal";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Eye, EyeOff, Globe, Lock, Pencil, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 import { getDb } from "@/db";
 import { notes, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
@@ -47,7 +49,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href="/notes" className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link href="/notes" className="text-sm text-muted transition hover:text-ink">
           ← Заметки
         </Link>
 
@@ -57,7 +59,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
               <input type="hidden" name="id" value={row.id} />
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+                className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink transition hover:border-accent/40"
               >
                 {row.isPublic ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 {row.isPublic ? "Сделать личной" : "Сделать публичной"}
@@ -66,7 +68,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
 
             <Link
               href={`/notes/${row.id}/edit`}
-              className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+              className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink transition hover:border-accent/40"
             >
               <Pencil className="size-4" />
               Редактировать
@@ -76,7 +78,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
               <input type="hidden" name="id" value={row.id} />
               <ConfirmDeleteButton
                 message="Удалить заметку? Действие необратимо."
-                className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300 transition hover:bg-red-500/20"
+                className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink transition hover:bg-danger/20"
               >
                 <Trash2 className="size-4" />
                 Удалить
@@ -86,29 +88,22 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
         ) : null}
       </div>
 
-      <article className="rounded-2xl border border-line bg-panel p-4 sm:p-6">
-        <h1 className="text-2xl font-semibold tracking-tight">{row.title}</h1>
+      <article className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-5 sm:p-8">
+        <ChapterLabel href="/notes" />
+        <h1 className="break-words font-serif text-3xl font-semibold leading-tight sm:text-4xl">{row.title}</h1>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-400">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
           <span className="truncate">{row.authorName}</span>
           <span aria-hidden>·</span>
-          <span className="text-xs text-zinc-500">Обновлено {formatNoteDateTime(row.updatedAt)}</span>
-          <span
-            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] uppercase tracking-wide ${
-              row.isPublic
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                : "border-line bg-panel-2 text-zinc-400"
-            }`}
-          >
-            {row.isPublic ? <Globe className="size-3" /> : <Lock className="size-3" />}
-            {row.isPublic ? "Публичная" : "Личная"}
-          </span>
+          <span className="text-xs text-muted">Обновлено {formatNoteDateTime(row.updatedAt)}</span>
+          <NoteSeal isPublic={row.isPublic} />
         </div>
 
+        <JournalRule kind="quill" />
         {row.body.trim() ? (
-          <p className="mt-5 whitespace-pre-line text-sm leading-relaxed text-zinc-300">{row.body}</p>
+          <p className="folio-journal-prose whitespace-pre-wrap text-base text-ink">{row.body}</p>
         ) : (
-          <p className="mt-5 text-sm text-zinc-500">Текст пока не заполнен.</p>
+          <p className="text-sm text-muted">Текст пока не заполнен.</p>
         )}
       </article>
     </div>

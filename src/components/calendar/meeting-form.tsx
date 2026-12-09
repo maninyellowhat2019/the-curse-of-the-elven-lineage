@@ -4,10 +4,11 @@ import { useActionState, useState } from "react";
 import Link from "next/link";
 import { createMeetingAction, updateMeetingAction, type MeetingActionState } from "@/lib/actions/meetings";
 import { MEETING_SUMMARY_LIMIT, type MeetingInput } from "@/lib/meeting-input";
+import { FolioMark } from "@/components/folio";
 import { SubmitButton } from "@/components/form";
 
 const inputClass =
-  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-60";
+  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2.5 text-base text-ink outline-none transition placeholder:text-muted focus:border-accent/60 focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-60";
 
 function Field({
   label,
@@ -20,9 +21,9 @@ function Field({
 }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-xs font-medium uppercase tracking-wide text-zinc-400">{label}</span>
+      <span className="text-xs font-medium uppercase tracking-wide text-muted">{label}</span>
       {children}
-      {hint ? <span className="block text-xs text-zinc-500">{hint}</span> : null}
+      {hint ? <span className="block text-xs text-muted">{hint}</span> : null}
     </label>
   );
 }
@@ -56,12 +57,16 @@ export function MeetingForm({
       {meetingId ? <input type="hidden" name="id" value={meetingId} /> : null}
 
       {state.error ? (
-        <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+        <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger-ink">
           {state.error}
         </p>
       ) : null}
 
-      <section className="space-y-4 rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <section className="space-y-4 folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-6">
+        <h2 className="folio-section-title font-serif text-xl font-semibold sm:text-2xl">
+          <FolioMark kind="moon" className="size-5 text-accent" />
+          Запись о встрече
+        </h2>
         <Field
           label="Дата встречи"
           hint={
@@ -107,7 +112,7 @@ export function MeetingForm({
         </div>
         <Link
           href={mode === "edit" && meetingId ? `/calendar/${meetingId}` : "/calendar"}
-          className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-center text-sm text-zinc-300 transition hover:border-accent/40"
+          className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-center text-sm text-ink transition hover:border-accent/40"
         >
           Отмена
         </Link>

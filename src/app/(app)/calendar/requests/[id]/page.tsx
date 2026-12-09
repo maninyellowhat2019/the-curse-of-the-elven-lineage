@@ -1,3 +1,5 @@
+import { ChapterLabel } from "@/components/folio";
+import { JournalRule } from "@/components/folio-journal";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -89,7 +91,7 @@ export default async function RequestPage({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/calendar/requests"
-          className="text-sm text-zinc-400 transition hover:text-zinc-200"
+          className="text-sm text-muted transition hover:text-ink"
         >
           ← Запросы
         </Link>
@@ -99,7 +101,7 @@ export default async function RequestPage({
             <input type="hidden" name="id" value={request.id} />
             <ConfirmDeleteButton
               message="Удалить запрос? Действие необратимо."
-              className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300 transition hover:bg-red-500/20"
+              className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink transition hover:bg-danger/20"
             >
               <Trash2 className="size-4" />
               Удалить
@@ -108,9 +110,10 @@ export default async function RequestPage({
         ) : null}
       </div>
 
-      <article className="rounded-2xl border border-line bg-panel p-4 sm:p-6">
+      <article className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-5 sm:p-8">
+        <ChapterLabel href="/calendar" />
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight">
+          <h1 className="min-w-0 flex-1 break-words font-serif text-3xl font-semibold leading-tight sm:text-4xl">
             {request.title}
           </h1>
           <div className="flex flex-wrap gap-1.5">
@@ -119,14 +122,14 @@ export default async function RequestPage({
           </div>
         </div>
 
-        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-400">
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
           <span className="inline-flex items-center gap-1">
             {request.authorName} → {request.assigneeName}
           </span>
-          <span aria-hidden className="text-zinc-700">
+          <span aria-hidden className="text-muted">
             ·
           </span>
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-muted">
             Создан {formatCalendarDateTime(request.createdAt)}
           </span>
         </p>
@@ -134,41 +137,42 @@ export default async function RequestPage({
         <p className="mt-3 text-sm">
           <Link
             href={`/calendar/${request.meetingId}`}
-            className="text-zinc-400 transition hover:text-accent"
+            className="text-muted transition hover:text-accent"
           >
             Встреча: {formatMeetingDate(request.meetingDate)}
           </Link>
         </p>
 
-        <div className="mt-5 border-t border-line pt-4">
+        <JournalRule kind="moon" />
+        <div>
           {request.body.trim() ? (
-            <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-300">
+            <p className="folio-journal-prose whitespace-pre-wrap text-base text-ink">
               {request.body}
             </p>
           ) : (
-            <p className="text-sm text-zinc-500">Текст запроса не заполнен.</p>
+            <p className="text-sm text-muted">Текст запроса не заполнен.</p>
           )}
         </div>
       </article>
 
-      <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
-        <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">
+      <section className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-6">
+        <h2 className="flex items-center gap-2 font-serif text-2xl font-semibold text-ink">
           <MessageCircle className="size-4" />
           Ответ адресата
         </h2>
 
         {request.answer.trim() ? (
           <div className="mt-3 rounded-xl border border-line bg-panel-2 p-3">
-            <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-200">
+            <p className="folio-journal-prose whitespace-pre-wrap text-base text-ink">
               {request.answer}
             </p>
-            <p className="mt-2 text-xs text-zinc-500">
+            <p className="mt-2 text-xs text-muted">
               {request.assigneeName}
               {request.answeredAt ? ` · ${formatCalendarDateTime(request.answeredAt)}` : ""}
             </p>
           </div>
         ) : (
-          <p className="mt-3 text-sm text-zinc-500">
+          <p className="mt-3 text-sm text-muted">
             {canRespond
               ? "Ответа пока нет. Напишите его ниже."
               : "Адресат ещё не ответил."}
@@ -178,7 +182,7 @@ export default async function RequestPage({
         {error === "empty" ? (
           <p
             role="alert"
-            className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300"
+            className="mt-3 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-sm text-danger-ink"
           >
             Введите текст ответа.
           </p>
@@ -188,7 +192,7 @@ export default async function RequestPage({
           <form action={answerRequestAction} className="mt-4 space-y-3">
             <input type="hidden" name="id" value={request.id} />
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium uppercase tracking-wide text-zinc-400">
+              <span className="text-xs font-medium uppercase tracking-wide text-muted">
                 {request.answer.trim() ? "Изменить ответ" : "Написать ответ"}
               </span>
               <textarea
@@ -197,9 +201,9 @@ export default async function RequestPage({
                 rows={5}
                 maxLength={REQUEST_ANSWER_LIMIT}
                 placeholder="Ответ на запрос"
-                className="w-full resize-y rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm leading-relaxed text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15"
+                className="w-full resize-y rounded-xl border border-line bg-panel-2 px-3 py-2.5 text-base leading-relaxed text-ink outline-none transition placeholder:text-muted focus:border-accent/60 focus:ring-2 focus:ring-accent/15"
               />
-              <span className="block text-xs text-zinc-500">
+              <span className="block text-xs text-muted">
                 До {REQUEST_ANSWER_LIMIT.toLocaleString("ru-RU")} символов. Ответ можно
                 изменить позже.
               </span>
@@ -216,14 +220,14 @@ export default async function RequestPage({
 
         {canRespond && !isDone ? (
           <div className="mt-4 border-t border-line pt-4">
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-muted">
               Когда вопрос решён, отметьте запрос выполненным — он исчезнет из раздела «Мне».
             </p>
             <form action={completeRequestAction} className="mt-2">
               <input type="hidden" name="id" value={request.id} />
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300 transition hover:bg-emerald-500/20"
+                className="inline-flex items-center gap-2 rounded-xl border border-accent-2/30 bg-accent-2/10 px-3 py-2 text-sm text-patina-ink transition hover:bg-accent-2/20"
               >
                 <CheckCircle2 className="size-4" />
                 Отметить выполненным

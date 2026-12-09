@@ -235,3 +235,47 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Folio journal: calendar and notes only. Reuses the existing paper/forest tokens. */
+@layer components {
+  .folio-journal-rule {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .folio-journal-rule::before,
+  .folio-journal-rule::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--folio-line);
+  }
+  .folio-journal-date {
+    display: flex;
+    width: 4.5rem;
+    min-height: 5.25rem;
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    padding: 0.45rem 0.25rem;
+    border: 1px solid var(--folio-line);
+    box-shadow: inset 0 0 0 3px var(--color-panel-2), inset 0 0 0 4px var(--folio-line);
+    background: var(--color-panel-2);
+    color: var(--folio-ink);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .folio-journal-prose {
+    max-width: 76ch;
+    overflow-wrap: anywhere;
+    line-height: 1.8;
+  }
+  .folio-journal-choice:focus-within {
+    outline: 2px solid var(--folio-accent);
+    outline-offset: 2px;
+  }
+  @media (min-width: 640px) {
+    .folio-journal-date { width: 5rem; min-height: 5.75rem; }
+  }
+}

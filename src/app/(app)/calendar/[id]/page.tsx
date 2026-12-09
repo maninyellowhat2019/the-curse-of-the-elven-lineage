@@ -1,9 +1,11 @@
+import { ChapterLabel, FolioMark } from "@/components/folio";
+import { JournalRule, MeetingDateStamp } from "@/components/folio-journal";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { MessagesSquare, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
+import { MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 import { getDb } from "@/db";
 import { meetings, requests, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
@@ -84,14 +86,14 @@ export default async function MeetingPage({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href="/calendar" className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link href="/calendar" className="text-sm text-muted transition hover:text-ink">
           ← Календарь
         </Link>
 
         <div className="flex flex-wrap gap-2">
           <Link
             href={`/calendar/${meeting.id}/edit`}
-            className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
+            className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink transition hover:border-accent/40"
           >
             <Pencil className="size-4" />
             Редактировать
@@ -102,7 +104,7 @@ export default async function MeetingPage({
               <input type="hidden" name="id" value={meeting.id} />
               <ConfirmDeleteButton
                 message="Удалить запись о встрече? Действие необратимо."
-                className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300 transition hover:bg-red-500/20"
+                className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink transition hover:bg-danger/20"
               >
                 <Trash2 className="size-4" />
                 Удалить
@@ -115,43 +117,50 @@ export default async function MeetingPage({
       {error === "requests" ? (
         <p
           role="alert"
-          className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
+          className="rounded-xl border border-accent/30 bg-accent/10 px-4 py-3 text-sm text-accent"
         >
           Нельзя удалить встречу: к ней привязаны запросы. Сначала удалите их.
         </p>
       ) : null}
 
-      <article className="rounded-2xl border border-line bg-panel p-4 sm:p-6">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {formatMeetingDate(meeting.meetingDate)}
-        </h1>
+      <article className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-5 sm:p-8">
+        <ChapterLabel href="/calendar" />
+        <div className="mt-4 flex items-start gap-4">
+          <MeetingDateStamp value={meeting.meetingDate} />
+          <div className="min-w-0 flex-1">
+            <h1 className="break-words font-serif text-3xl font-semibold leading-tight sm:text-4xl">
+              {formatMeetingDate(meeting.meetingDate)}
+            </h1>
+            <p className="mt-2 break-words text-sm text-muted">
+              {meeting.authorName}
+              <span className="mx-1.5 text-muted">·</span>
+              <span className="text-xs text-muted">
+                Обновлено {formatCalendarDateTime(meeting.updatedAt)}
+              </span>
+            </p>
+          </div>
+        </div>
 
-        <p className="mt-2 text-sm text-zinc-400">
-          {meeting.authorName}
-          <span className="mx-1.5 text-zinc-700">·</span>
-          <span className="text-xs text-zinc-500">
-            Обновлено {formatCalendarDateTime(meeting.updatedAt)}
-          </span>
-        </p>
-
+        <JournalRule kind="moon" />
+        <h2 className="mb-3 font-serif text-xl font-semibold">Сюжет встречи</h2>
         {meeting.summary.trim() ? (
-          <p className="mt-5 whitespace-pre-line text-sm leading-relaxed text-zinc-300">
+          <p className="folio-journal-prose whitespace-pre-wrap text-base text-ink">
             {meeting.summary}
           </p>
         ) : (
-          <p className="mt-5 text-sm text-zinc-500">
+          <p className="text-sm text-muted">
             Сюжет пока не заполнен. Дополнить его может любой участник кампании.
           </p>
         )}
       </article>
 
-      <section className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <section className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">
-            <MessagesSquare className="size-4" />
+          <h2 className="flex flex-wrap items-center gap-2 font-serif text-xl font-semibold text-ink">
+            <FolioMark kind="moon" className="size-5 text-accent" />
             Запросы по встрече
             {related.length > 0 ? (
-              <span className="rounded-full border border-line bg-panel-2 px-1.5 text-[11px] text-zinc-400">
+              <span className="rounded-full border border-line bg-panel-2 px-1.5 text-[11px] text-muted">
                 {related.length}
               </span>
             ) : null}
@@ -159,7 +168,7 @@ export default async function MeetingPage({
 
           <Link
             href={`/calendar/requests/new?meeting=${meeting.id}`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel-2 px-2.5 py-1.5 text-xs text-zinc-300 transition hover:border-accent/40"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel-2 px-2.5 py-1.5 text-xs text-ink transition hover:border-accent/40"
           >
             <MessageSquarePlus className="size-3.5" />
             Новый запрос
@@ -167,7 +176,7 @@ export default async function MeetingPage({
         </div>
 
         {related.length === 0 ? (
-          <p className="mt-3 text-sm text-zinc-500">По этой встрече запросов пока нет.</p>
+          <p className="mt-3 text-sm text-muted">По этой встрече запросов пока нет.</p>
         ) : (
           <div className="mt-3 space-y-2">
             {related.map((request) => (
@@ -178,7 +187,7 @@ export default async function MeetingPage({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Link
                     href={`/calendar/requests/${request.id}`}
-                    className="min-w-0 flex-1 truncate text-sm font-medium transition hover:text-accent"
+                    className="min-w-0 flex-1 break-words text-sm font-medium transition hover:text-accent"
                   >
                     {request.title}
                   </Link>
@@ -187,7 +196,7 @@ export default async function MeetingPage({
                     <RequestVisibilityBadge isPublic={request.isPublic} />
                   </div>
                 </div>
-                <p className="mt-1 truncate text-xs text-zinc-500">
+                <p className="mt-1 truncate text-xs text-muted">
                   {request.authorName} → {request.assigneeName}
                 </p>
               </div>

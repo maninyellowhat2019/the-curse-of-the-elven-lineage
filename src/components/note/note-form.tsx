@@ -5,17 +5,18 @@ import Link from "next/link";
 import { Globe, Lock } from "lucide-react";
 import { createNoteAction, updateNoteAction, type NoteActionState } from "@/lib/actions/notes";
 import { NOTE_BODY_LIMIT, NOTE_TITLE_LIMIT, type NoteInput } from "@/lib/note-input";
+import { FolioMark } from "@/components/folio";
 import { SubmitButton } from "@/components/form";
 
 const inputClass =
-  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
+  "w-full rounded-xl border border-line bg-panel-2 px-3 py-2.5 text-base text-ink outline-none transition placeholder:text-muted focus:border-accent/60 focus:ring-2 focus:ring-accent/15";
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-xs font-medium uppercase tracking-wide text-zinc-400">{label}</span>
+      <span className="text-xs font-medium uppercase tracking-wide text-muted">{label}</span>
       {children}
-      {hint ? <span className="block text-xs text-zinc-500">{hint}</span> : null}
+      {hint ? <span className="block text-xs text-muted">{hint}</span> : null}
     </label>
   );
 }
@@ -45,12 +46,16 @@ export function NoteForm({
       {noteId ? <input type="hidden" name="id" value={noteId} /> : null}
 
       {state.error ? (
-        <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+        <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger-ink">
           {state.error}
         </p>
       ) : null}
 
-      <section className="space-y-4 rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <section className="space-y-4 folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-6">
+        <h2 className="folio-section-title font-serif text-xl font-semibold sm:text-2xl">
+          <FolioMark kind="quill" className="size-5 text-accent" />
+          Рукопись
+        </h2>
         <Field label="Заголовок" hint={`До ${NOTE_TITLE_LIMIT} символов`}>
           <input
             type="text"
@@ -74,15 +79,15 @@ export function NoteForm({
         </Field>
       </section>
 
-      <section className="space-y-3 rounded-2xl border border-line bg-panel p-4 sm:p-5">
-        <p className="text-xs font-medium uppercase tracking-wide text-zinc-400">Видимость</p>
+      <section className="space-y-3 folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-6">
+        <h2 className="font-serif text-xl font-semibold">Видимость</h2>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label
-            className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+            className={`folio-journal-choice flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
               value.isPublic
-                ? "border-line bg-panel-2 text-zinc-400 hover:border-accent/30"
-                : "border-accent/50 bg-accent-soft text-zinc-100"
+                ? "border-line bg-panel-2 text-muted hover:border-accent/30"
+                : "border-accent/50 bg-accent-soft text-ink"
             }`}
           >
             <input
@@ -95,16 +100,16 @@ export function NoteForm({
             />
             <Lock className="mt-0.5 size-4 shrink-0" />
             <span>
-              <span className="block text-sm font-medium">Личная</span>
-              <span className="mt-0.5 block text-xs text-zinc-500">Видите только вы, даже мастер.</span>
+              <span className="block text-sm font-medium">Личная {!value.isPublic ? <span aria-hidden="true" className="ml-1 text-accent">✓</span> : null}</span>
+              <span className="mt-0.5 block text-xs text-muted">Видите только вы, даже мастер.</span>
             </span>
           </label>
 
           <label
-            className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+            className={`folio-journal-choice flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
               value.isPublic
-                ? "border-accent/50 bg-accent-soft text-zinc-100"
-                : "border-line bg-panel-2 text-zinc-400 hover:border-accent/30"
+                ? "border-accent/50 bg-accent-soft text-ink"
+                : "border-line bg-panel-2 text-muted hover:border-accent/30"
             }`}
           >
             <input
@@ -117,8 +122,8 @@ export function NoteForm({
             />
             <Globe className="mt-0.5 size-4 shrink-0" />
             <span>
-              <span className="block text-sm font-medium">Публичная</span>
-              <span className="mt-0.5 block text-xs text-zinc-500">Видна всем участникам кампании.</span>
+              <span className="block text-sm font-medium">Публичная {value.isPublic ? <span aria-hidden="true" className="ml-1 text-accent">✓</span> : null}</span>
+              <span className="mt-0.5 block text-xs text-muted">Видна всем участникам кампании.</span>
             </span>
           </label>
         </div>
@@ -132,7 +137,7 @@ export function NoteForm({
         </div>
         <Link
           href={mode === "edit" && noteId ? `/notes/${noteId}` : "/notes"}
-          className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-center text-sm text-zinc-300 transition hover:border-accent/40"
+          className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-center text-sm text-ink transition hover:border-accent/40"
         >
           Отмена
         </Link>

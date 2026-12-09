@@ -1,3 +1,4 @@
+import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth";
@@ -15,7 +16,7 @@ export default async function NewRequestPage({
   const session = await requireSession();
 
   if (!session.campaign) {
-    return <p className="text-sm text-zinc-400">Кампания не найдена.</p>;
+    return <p className="text-sm text-muted">Кампания не найдена.</p>;
   }
 
   const params = await searchParams;
@@ -33,20 +34,21 @@ export default async function NewRequestPage({
       <div>
         <Link
           href="/calendar/requests"
-          className="text-sm text-zinc-400 transition hover:text-zinc-200"
+          className="text-sm text-muted transition hover:text-ink"
         >
           ← Запросы
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Новый запрос</h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <div className="mt-4"><ChapterLabel href="/calendar" /></div>
+        <h1 className="mt-2 break-words font-serif text-3xl font-semibold leading-tight sm:text-4xl">Новый запрос</h1>
+        <p className="mt-1 text-sm text-muted">
           Запрос привязывается к прошедшей встрече и адресуется любому участнику кампании,
           кроме вас. По умолчанию запрос личный — его видите только вы и адресат.
         </p>
       </div>
 
       {meetingOptions.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
-          <p className="text-sm text-zinc-400">
+        <div className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-8 text-center">
+          <p className="text-sm text-muted">
             Сначала добавьте запись о прошедшей встрече — запрос создаётся по ней.
           </p>
           <Link
@@ -57,8 +59,8 @@ export default async function NewRequestPage({
           </Link>
         </div>
       ) : assigneeOptions.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
-          <p className="text-sm text-zinc-400">
+        <div className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-8 text-center">
+          <p className="text-sm text-muted">
             В кампании нет других участников, кому можно адресовать запрос.
           </p>
         </div>
