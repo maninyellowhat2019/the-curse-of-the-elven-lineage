@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { meetings, requests } from "@/db/schema";
 import { canManageMeeting } from "@/lib/calendar";
-import { parseMeetingInput, parseMeetingSummary } from "@/lib/meeting-input";
+import { parseMeetingInput, parseMeetingSummary, parseMeetingRevision } from "@/lib/meeting-input";
 import { requireSession, type Session } from "@/lib/auth";
 
 export type MeetingActionState = { error?: string };
@@ -76,13 +76,19 @@ export async function updateMeetingAction(
   const id = String(formData.get("id") ?? "");
   const meeting = await loadMeeting(session, id);
 
-  if (!meeting) {
+  if (!meeting || !session.campaign) {
     return { error: "Встреча не найдена." };
   }
+  const revision = parseMeetingRevision(formData.get("revision"));
+  if (revision === null || revision !== meeting.revision) {
+    return { error: "Встреча уже изменена. Скопируйте свой текст, откройте актуальную версию и объедините изменения вручную." };
+  }
+  const condition = and(eq(meetings.id, id), eq(meetings.campaignId, session.campaign.id), eq(meetings.revision, revision));
 
   const viewer = { userId: session.user.id, role: session.role };
   const db = getDb();
 
+  let saved: { id: string }[];
   if (canManageMeeting(viewer, meeting)) {
     const parsed = parseMeetingInput(readPayload(formData));
 
@@ -90,10 +96,10 @@ export async function updateMeetingAction(
       return { error: parsed.error };
     }
 
-    await db
+    saved = await db
       .update(meetings)
-      .set({ ...parsed.value, updatedAt: new Date() })
-      .where(eq(meetings.id, id));
+      .set({ ...parsed.value, updatedAt: new Date(), revision: sql`${meetings.revision} + 1` })
+      .where(condition).returning({ id: meetings.id });
   } else {
     // Сюжет правит любой участник, а дату — только автор встречи или мастер.
     const parsed = parseMeetingSummary(readPayload(formData));
@@ -102,12 +108,13 @@ export async function updateMeetingAction(
       return { error: parsed.error };
     }
 
-    await db
+    saved = await db
       .update(meetings)
-      .set({ summary: parsed.value, updatedAt: new Date() })
-      .where(eq(meetings.id, id));
+      .set({ summary: parsed.value, updatedAt: new Date(), revision: sql`${meetings.revision} + 1` })
+      .where(condition).returning({ id: meetings.id });
   }
 
+  if (!saved.length) return { error: "Встреча уже изменена. Скопируйте свой текст, откройте актуальную версию и объедините изменения вручную." };
   revalidatePath("/calendar");
   revalidatePath(`/calendar/${id}`);
   redirect(`/calendar/${id}`);

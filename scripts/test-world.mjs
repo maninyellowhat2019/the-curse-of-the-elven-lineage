@@ -33,11 +33,11 @@ test('visibility matrix: public, own/other draft, secret including former author
     assert.deepEqual([dm, author, player].map(v => meta.canReadWorldVisibility(v, { createdBy: author.userId, visibility })), expected);
   }
 });
-test('all nine approved types and exact parent/link matrix', () => {
+test('all seven approved types and exact parent/link matrix', () => {
   const expected = {
-    RACE:[[],false,false,false,false], STATE:[['RACE'],false,true,false,true], SETTLEMENT:[['RACE','STATE','LOCATION'],true,true,true,true],
+    RACE:[[],false,false,false,false], STATE:[['RACE'],false,true,false,true],
     LOCATION:[['RACE','STATE','LOCATION'],true,true,true,true], DEITY:[['RACE'],false,false,false,false], HISTORY:[[],true,true,true,true],
-    LEGEND:[[],true,true,true,true], CHARACTER:[[],true,true,true,true], BESTIARY:[[],false,false,false,false],
+    CHARACTER:[[],true,true,true,true], BESTIARY:[[],false,false,false,false],
   };
   assert.deepEqual(meta.WORLD_TYPE_ORDER, Object.keys(expected));
   for (const [type, rules] of Object.entries(expected)) {
@@ -46,8 +46,8 @@ test('all nine approved types and exact parent/link matrix', () => {
   }
 });
 test('hidden parent and race identifiers are removed from options', () => {
-  const rows = [node('r','RACE'),node('town','SETTLEMENT','hidden','hidden'),node('loc','LOCATION','r','r')];
-  assert.deepEqual(meta.visibleWorldHierarchy(rows),[rows[0],node('town','SETTLEMENT'),rows[2]]);
+  const rows = [node('r','RACE'),node('town','LOCATION','hidden','hidden'),node('loc','LOCATION','r','r')];
+  assert.deepEqual(meta.visibleWorldHierarchy(rows),[rows[0],node('town','LOCATION'),rows[2]]);
   assert.equal(rows[1].parentId,'hidden');
 });
 test('ancestor check includes all intermediate nodes and terminates on cycles', () => {
@@ -55,8 +55,8 @@ test('ancestor check includes all intermediate nodes and terminates on cycles', 
   assert.deepEqual([...meta.worldAncestorIds(rows,'b')],['b','a','c']);
 });
 test('race scope includes the race itself, explicit references and geographic descendants', () => {
-  const rows = [node('r','RACE'),node('s','STATE','r','r'),node('l','LOCATION','s'),node('t','SETTLEMENT','l'),node('g','DEITY','r','r'),node('h','HISTORY',null,'r'),node('b','BESTIARY'),node('r2','RACE'),node('x','LOCATION','hidden')];
-  assert.deepEqual(meta.worldRaceScope(rows,'r'),{articleIds:['r','s','l','t','g','h'],habitatIds:['r','l']});
+  const rows = [node('r','RACE'),node('s','STATE','r','r'),node('l','LOCATION','s'),node('t','LOCATION','l'),node('g','DEITY','r','r'),node('h','HISTORY',null,'r'),node('b','BESTIARY'),node('r2','RACE'),node('x','LOCATION','hidden')];
+  assert.deepEqual(meta.worldRaceScope(rows,'r'),{articleIds:['r','s','l','t','g','h'],habitatIds:['r','l','t']});
   assert.deepEqual(meta.worldRaceScope(rows,'hidden'),{articleIds:[],habitatIds:[]});
   assert.deepEqual(meta.worldRaceScope(rows,'s'),{articleIds:[],habitatIds:[]});
 });
@@ -127,4 +127,11 @@ test('SQL aggregate text decoding handles empty lists and Cyrillic', () => {
   assert.deepEqual(meta.decodeWorldRows(JSON.stringify(rows)), rows);
   assert.throws(() => meta.decodeWorldRows('{}'));
   assert.throws(() => meta.decodeWorldRows('bad'));
+});
+
+test('legacy stored types are rejected on save after the real type merge', () => {
+  failure({...valid('SETTLEMENT'), parentId: uuid(4)});
+  failure(valid('LEGEND'));
+  assert.equal(success({...valid('LOCATION'),parentId:uuid(4)}).type, 'LOCATION');
+  assert.equal(success(valid('HISTORY')).type, 'HISTORY');
 });

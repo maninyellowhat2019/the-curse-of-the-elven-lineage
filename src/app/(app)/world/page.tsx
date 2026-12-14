@@ -9,7 +9,7 @@ import { requireSession } from "@/lib/auth";
 import {
   buildWorldTree,
   formatWorldDateTime,
-  isWorldArticleType,
+  worldTypeFromUrl,
   worldRaceScope,
   isWorldId,
   WORLD_TYPE_LABEL,
@@ -127,7 +127,7 @@ export default async function WorldPage({
   const params = await searchParams;
   const viewer = { userId: session.user.id, role: session.role };
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
-  const type = isWorldArticleType(params.type) ? params.type : null;
+  const type = worldTypeFromUrl(params.type);
   const raceId = isWorldId(params.race) ? params.race : null;
   const tagId = isWorldId(params.tag) ? params.tag : null;
 

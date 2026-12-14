@@ -1,90 +1,74 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { count, eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { campaigns, memberships, users } from "@/db/schema";
 import { createSession, destroySession, hashPassword, verifyPassword } from "@/lib/auth";
 import { normalizeEmail, validateRegistration, type AuthState } from "@/lib/validation";
+import { AUTH_INPUT_MAX, inviteCodeConfigured, matchesInviteCode } from "@/lib/auth-policy";
+import { allowAuthAttempt } from "@/lib/auth-rate-limit";
+
+const RATE_ERROR = "Слишком много попыток. Попробуйте снова через 15 минут.";
+const SERVICE_ERROR = "Не удалось выполнить запрос. Попробуйте позже.";
+// Same scrypt workload for a nonexistent account, without storing any real password.
+const DUMMY_HASH = `scrypt$${"00".repeat(16)}$${"00".repeat(64)}`;
 
 export async function registerAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const expectedCode = process.env.CAMPAIGN_INVITE_CODE;
+  if (!inviteCodeConfigured(expectedCode)) return { error: "Регистрация закрыта. Обратитесь к мастеру игры." };
   const displayName = String(formData.get("displayName") ?? "").trim();
   const email = normalizeEmail(String(formData.get("email") ?? ""));
   const password = String(formData.get("password") ?? "");
   const confirmPassword = String(formData.get("confirmPassword") ?? "");
+  if (email.length > 254 || password.length > AUTH_INPUT_MAX || confirmPassword.length > AUTH_INPUT_MAX) return { error: "Превышено допустимое ограничение длины поля." };
 
-  const validationError = validateRegistration({ displayName, email, password, confirmPassword });
-
-  if (validationError) {
-    return { error: validationError };
+  try {
+    if (!(await allowAuthAttempt("register", email))) return { error: RATE_ERROR };
+    if (!matchesInviteCode(expectedCode, formData.get("inviteCode"))) return { error: "Неверный код приглашения. Обратитесь к мастеру игры." };
+    const validationError = validateRegistration({ displayName, email, password, confirmPassword });
+    if (validationError) return { error: validationError };
+    const passwordHash = await hashPassword(password);
+    // Registration and first-DM assignment must be atomic, including concurrent signups.
+    const result = await getDb().transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('dnd:registration:v1', 0))`);
+      const [existing] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+      if (existing) return null;
+      const [{ value: userCount }] = await tx.select({ value: count() }).from(users);
+      let [campaign] = await tx.select({ id: campaigns.id }).from(campaigns).limit(1);
+      if (!campaign) {
+        [campaign] = await tx.insert(campaigns).values({ name: "Наша кампания" }).returning({ id: campaigns.id });
+      }
+      const [user] = await tx.insert(users).values({ displayName, email, passwordHash }).returning({ id: users.id });
+      await tx.insert(memberships).values({ userId: user.id, campaignId: campaign.id, role: userCount === 0 ? "DM" : "PLAYER" });
+      return user.id;
+    });
+    if (!result) return { error: "Не удалось создать аккаунт. Проверьте данные или войдите в существующий аккаунт." };
+    await createSession(result);
+  } catch {
+    // Fail closed; do not log SQL parameters, credentials or invitation secrets.
+    console.error("[auth] registration failed");
+    return { error: SERVICE_ERROR };
   }
-
-  const db = getDb();
-
-  const existing = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.email, email))
-    .limit(1);
-
-  if (existing.length > 0) {
-    return { error: "Пользователь с таким email уже зарегистрирован." };
-  }
-
-  const [{ value: userCount }] = await db.select({ value: count() }).from(users);
-
-  const [user] = await db
-    .insert(users)
-    .values({
-      displayName,
-      email,
-      passwordHash: await hashPassword(password),
-    })
-    .returning({ id: users.id });
-
-  // Первый зарегистрировавшийся становится мастером, остальные — игроками.
-  const role = userCount === 0 ? "DM" : "PLAYER";
-
-  let [campaign] = await db.select({ id: campaigns.id }).from(campaigns).limit(1);
-
-  if (!campaign) {
-    [campaign] = await db
-      .insert(campaigns)
-      .values({ name: "Наша кампания" })
-      .returning({ id: campaigns.id });
-  }
-
-  await db.insert(memberships).values({
-    userId: user.id,
-    campaignId: campaign.id,
-    role,
-  });
-
-  await createSession(user.id);
   redirect("/");
 }
 
 export async function loginAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const email = normalizeEmail(String(formData.get("email") ?? ""));
   const password = String(formData.get("password") ?? "");
-
-  if (!email || !password) {
-    return { error: "Введите email и пароль." };
+  if (!email || !password) return { error: "Введите email и пароль." };
+  if (email.length > 254 || password.length > AUTH_INPUT_MAX) return { error: "Неверный email или пароль." };
+  try {
+    if (!(await allowAuthAttempt("login", email))) return { error: RATE_ERROR };
+    const [user] = await getDb().select({ id: users.id, passwordHash: users.passwordHash })
+      .from(users).where(eq(users.email, email)).limit(1);
+    const verified = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+    if (!user || !verified) return { error: "Неверный email или пароль." };
+    await createSession(user.id);
+  } catch {
+    console.error("[auth] login failed");
+    return { error: SERVICE_ERROR };
   }
-
-  const db = getDb();
-
-  const [user] = await db
-    .select({ id: users.id, passwordHash: users.passwordHash })
-    .from(users)
-    .where(eq(users.email, email))
-    .limit(1);
-
-  if (!user || !(await verifyPassword(password, user.passwordHash))) {
-    return { error: "Неверный email или пароль." };
-  }
-
-  await createSession(user.id);
   redirect("/");
 }
 

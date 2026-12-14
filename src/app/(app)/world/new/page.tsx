@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth";
 import {
-  isWorldArticleType,
+  worldTypeFromUrl,
   worldParentTypes,
   WORLD_RACE_FIELD_TYPES,
 } from "@/lib/world";
@@ -24,7 +24,7 @@ export default async function NewWorldArticlePage({ searchParams }: { searchPara
   const options = await loadWorldFormOptions(session.campaign.id, viewer);
 
   const params = await searchParams;
-  const initial = emptyWorldArticleInput(isWorldArticleType(params.type) ? params.type : "RACE");
+  const initial = emptyWorldArticleInput(worldTypeFromUrl(params.type) ?? "RACE");
   const parent = options.articles.find((row) => row.id === params.parent && worldParentTypes(initial.type).includes(row.type));
   if (parent) {
     initial.parentId = parent.id;

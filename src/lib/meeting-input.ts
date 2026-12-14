@@ -64,3 +64,10 @@ export function meetingToInput(meeting: Meeting): MeetingInput {
     summary: meeting.summary,
   };
 }
+
+/** Missing and forged revision values must not silently become zero. */
+export function parseMeetingRevision(value: unknown): number | null {
+  if (typeof value !== "string" || !/^(0|[1-9]\d{0,9})$/.test(value)) return null;
+  const revision = Number(value);
+  return revision <= 2147483647 ? revision : null;
+}

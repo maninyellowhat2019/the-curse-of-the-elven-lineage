@@ -1,6 +1,4 @@
 import {
-  BookMarked,
-  Building2,
   Eye,
   FilePen,
   Globe2,
@@ -19,11 +17,9 @@ import { WORLD_TYPE_LABEL, WORLD_VISIBILITY_LABEL } from "@/lib/world-meta";
 const TYPE_ICON: Record<WorldArticleType, LucideIcon> = {
   RACE: Globe2,
   STATE: Landmark,
-  SETTLEMENT: Building2,
   LOCATION: MapPin,
   DEITY: Sparkles,
   HISTORY: ScrollText,
-  LEGEND: BookMarked,
   CHARACTER: UserRound,
   BESTIARY: PawPrint,
 };

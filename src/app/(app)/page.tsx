@@ -8,9 +8,8 @@ import { CampaignEmblem, FolioMark } from "@/components/folio";
 export const metadata: Metadata = { title: { absolute: APP_NAME } };
 
 export default async function DashboardPage() {
-  const { user, role } = await requireSession();
+  const { role } = await requireSession();
   const sections = SECTIONS.filter((section) => !section.dmOnly || role === "DM");
-  const firstName = user.displayName.split(" ")[0];
 
   return (
     <div className="space-y-8">
@@ -25,7 +24,7 @@ export default async function DashboardPage() {
           <span className="h-px flex-1 bg-line" />
         </div>
         <p className="text-sm text-muted">
-          Привет, {firstName}<span className="mx-2">·</span>{role === "DM" ? "Мастер игры" : "Игрок"}
+          Добро пожаловать, искатель приключений
         </p>
       </section>
 

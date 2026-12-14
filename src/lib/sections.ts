@@ -64,7 +64,7 @@ export const SECTIONS: Section[] = [
     label: "Календарь",
     description: "Даты игр, итоги прошедших встреч и запросы между участниками",
     icon: Calendar,
-    inMobileNav: true,
+    inMobileNav: false,
     status: "ready",
   },
   {

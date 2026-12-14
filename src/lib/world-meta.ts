@@ -3,11 +3,9 @@ import type { WorldArticleType, WorldVisibility } from "@/db/schema";
 export const WORLD_TYPE_ORDER: WorldArticleType[] = [
   "RACE",
   "STATE",
-  "SETTLEMENT",
   "LOCATION",
   "DEITY",
   "HISTORY",
-  "LEGEND",
   "CHARACTER",
   "BESTIARY",
 ];
@@ -17,39 +15,33 @@ export const WORLD_TREE_ORDER: Record<WorldArticleType, number> = {
   RACE: 0,
   STATE: 1,
   DEITY: 2,
-  SETTLEMENT: 3,
-  LOCATION: 4,
-  HISTORY: 5,
-  LEGEND: 6,
-  CHARACTER: 7,
-  BESTIARY: 8,
+  LOCATION: 3,
+  HISTORY: 4,
+  CHARACTER: 5,
+  BESTIARY: 6,
 };
 
 export const WORLD_TYPE_LABEL: Record<WorldArticleType, string> = {
   RACE: "Раса и народ",
   STATE: "Государство",
-  SETTLEMENT: "Город и поселение",
-  LOCATION: "Локация",
+  LOCATION: "Города и локации",
   DEITY: "Бог и религия",
-  HISTORY: "История",
-  LEGEND: "Легенда и артефакт",
+  HISTORY: "Истории и легенды",
   CHARACTER: "Персонаж мира",
   BESTIARY: "Существо",
 };
 
 export const WORLD_CATEGORY_LABEL: Record<WorldArticleType, string> = {
-  RACE: "Расы и народы", STATE: "Государства", SETTLEMENT: "Города и поселения", LOCATION: "Локации",
-  DEITY: "Религии и боги", HISTORY: "События и история", LEGEND: "Легенды и артефакты", CHARACTER: "Персонажи мира", BESTIARY: "Бестиарий",
+  RACE: "Расы и народы", STATE: "Государства", LOCATION: "Города и локации",
+  DEITY: "Религии и боги", HISTORY: "Истории и легенды", CHARACTER: "Персонажи мира", BESTIARY: "Бестиарий",
 };
 
 export const WORLD_TYPE_HINT: Record<WorldArticleType, string> = {
   RACE: "Корень мира: народ, культура и территория.",
   STATE: "Государство внутри расы.",
-  SETTLEMENT: "Город, деревня или крепость на территории.",
-  LOCATION: "Регион, подземелье, руина или отдельное место.",
+  LOCATION: "Город, деревня, крепость, регион, подземелье или другое место.",
   DEITY: "Бог или религия пантеона расы.",
-  HISTORY: "Событие или период общей истории мира.",
-  LEGEND: "Предание, артефакт или важная история.",
+  HISTORY: "Событие, исторический период, предание или артефакт.",
   CHARACTER: "Персонаж мира; можно связать с карточкой из «Персонажей».",
   BESTIARY: "Существо мира и места его обитания.",
 };
@@ -63,56 +55,53 @@ export const WORLD_VISIBILITY_LABEL: Record<WorldVisibility, string> = {
 /** Допустимые родители по типам. Типы вне таблицы родителя не имеют. */
 export const WORLD_PARENT_TYPES: Partial<Record<WorldArticleType, WorldArticleType[]>> = {
   STATE: ["RACE"],
-  SETTLEMENT: ["RACE", "STATE", "LOCATION"],
   LOCATION: ["RACE", "STATE", "LOCATION"],
   DEITY: ["RACE"],
 };
 
 /** Типы, у которых есть необязательное поле «Раса». */
 export const WORLD_RACE_FIELD_TYPES: ReadonlySet<WorldArticleType> = new Set([
-  "SETTLEMENT",
   "LOCATION",
   "HISTORY",
-  "LEGEND",
   "CHARACTER",
 ]);
 
 export const WORLD_DEITY_LINK_TYPES: ReadonlySet<WorldArticleType> = new Set([
   "STATE",
-  "SETTLEMENT",
   "LOCATION",
   "HISTORY",
-  "LEGEND",
   "CHARACTER",
 ]);
 
 export const WORLD_CHARACTER_LINK_TYPES: ReadonlySet<WorldArticleType> = new Set([
-  "SETTLEMENT",
   "LOCATION",
   "HISTORY",
-  "LEGEND",
   "CHARACTER",
 ]);
 
 export const WORLD_ITEM_LINK_TYPES: ReadonlySet<WorldArticleType> = new Set([
   "STATE",
-  "SETTLEMENT",
   "LOCATION",
   "HISTORY",
-  "LEGEND",
   "CHARACTER",
 ]);
 
 export const WORLD_TREE_TYPES: WorldArticleType[] = [
   "RACE",
   "STATE",
-  "SETTLEMENT",
   "LOCATION",
   "DEITY",
 ];
 
 export function isWorldArticleType(value: unknown): value is WorldArticleType {
   return typeof value === "string" && Object.hasOwn(WORLD_TYPE_LABEL, value);
+}
+
+/** Compatibility for old bookmarked filters only. Persisted article types are strictly seven. */
+export function worldTypeFromUrl(value: unknown): WorldArticleType | null {
+  if (value === "SETTLEMENT") return "LOCATION";
+  if (value === "LEGEND") return "HISTORY";
+  return isWorldArticleType(value) ? value : null;
 }
 
 export function isWorldVisibility(value: unknown): value is WorldVisibility {
