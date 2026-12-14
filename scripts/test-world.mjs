@@ -105,3 +105,26 @@ test('auto-links treat regex metacharacters as literal title characters', () => 
   const parts=tokenizeWorldText(text,[{id:'a',title:'Орден (Луна)'}],'self');
   assert.deepEqual(parts.filter(p=>p.targetId).map(p=>p.text),['Орден (Луна)']);
 });
+
+test('breadcrumbs reuse visible catalogue and stop at hidden ancestors', () => {
+  const rows = [
+    { ...node('r', 'RACE'), title: 'Эльфы' },
+    { ...node('s', 'STATE', 'r'), title: 'Лесной союз' },
+    { ...node('x', 'LOCATION', 's'), title: 'Священная роща' },
+    { ...node('h', 'LOCATION', 'hidden'), title: 'Видимая локация' },
+  ];
+  assert.deepEqual(meta.worldPathFromOptions(rows, 'x').map(row => row.id), ['r','s','x']);
+  assert.deepEqual(meta.worldPathFromOptions(rows, 'h').map(row => row.id), ['h']);
+  assert.deepEqual(meta.worldPathFromOptions(rows, 'missing'), []);
+});
+test('breadcrumbs terminate on malformed cyclic hierarchies', () => {
+  const rows = [{ ...node('a','LOCATION','b'), title:'A' }, { ...node('b','LOCATION','a'), title:'B' }];
+  assert.deepEqual(meta.worldPathFromOptions(rows,'a').map(row=>row.id), ['b','a']);
+});
+test('SQL aggregate text decoding handles empty lists and Cyrillic', () => {
+  assert.deepEqual(meta.decodeWorldRows('[]'), []);
+  const rows = [{ id: uuid(4), title: 'Эльфы', parentId: null }];
+  assert.deepEqual(meta.decodeWorldRows(JSON.stringify(rows)), rows);
+  assert.throws(() => meta.decodeWorldRows('{}'));
+  assert.throws(() => meta.decodeWorldRows('bad'));
+});

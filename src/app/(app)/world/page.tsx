@@ -10,20 +10,19 @@ import {
   buildWorldTree,
   formatWorldDateTime,
   isWorldArticleType,
-  loadWorldRaceOptions,
-  loadWorldArticleOptions,
   worldRaceScope,
   isWorldId,
-  loadWorldTagOptions,
-  loadWorldTreeRows,
   WORLD_TYPE_LABEL,
   WORLD_CATEGORY_LABEL,
   WORLD_TYPE_ORDER,
+  WORLD_TREE_TYPES,
   worldExcerpt,
   worldVisibilityFilter,
 } from "@/lib/world";
+import { loadWorldIndexOptions, worldRead } from "@/lib/world-read";
 import { WorldTypeBadge, WorldTypeIcon, WorldVisibilityBadge } from "@/components/world/world-badge";
 import { WorldTree } from "@/components/world/world-tree";
+import { WorldLinkPending } from "@/components/world/world-link-pending";
 
 export const metadata: Metadata = { title: "Мир" };
 
@@ -102,7 +101,7 @@ function SearchForm({
           Найти
         </button>
         {hasFilters ? (
-          <Link
+          <Link prefetch={false}
             href="/world"
             className="rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
           >
@@ -132,10 +131,8 @@ export default async function WorldPage({
   const raceId = isWorldId(params.race) ? params.race : null;
   const tagId = isWorldId(params.tag) ? params.tag : null;
 
-  const [races, tags, treeRows, articleOptions] = await Promise.all([
-    loadWorldRaceOptions(session.campaign.id, viewer), loadWorldTagOptions(session.campaign.id),
-    loadWorldTreeRows(session.campaign.id, viewer), loadWorldArticleOptions(session.campaign.id, viewer),
-  ]);
+  const { races, tags, articles: articleOptions } = await loadWorldIndexOptions(session.campaign.id, viewer);
+  const treeRows = articleOptions.filter((row) => WORLD_TREE_TYPES.includes(row.type));
   const articleById = new Map(articleOptions.map((article) => [article.id, article]));
   const pageSize = 24;
   const requestedPage = typeof params.page === "string" && /^\d+$/.test(params.page) ? Math.min(100000, Math.max(1, Number(params.page))) : 1;
@@ -186,7 +183,7 @@ export default async function WorldPage({
     );
   }
 
-  const [countRow] = await getDb().select({ count: sql<number>`count(*)::int` }).from(worldArticles).where(and(...conditions));
+  const [countRow] = await worldRead("index.count", () => getDb().select({ count: sql<number>`count(*)::int` }).from(worldArticles).where(and(...conditions)));
   const total = countRow?.count ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, pageCount);
@@ -201,7 +198,7 @@ export default async function WorldPage({
     return `/world${search.size ? `?${search}` : ""}`;
   }
 
-  const rows = await getDb()
+  const rows = await worldRead("index.articles", () => getDb()
     .select({
       id: worldArticles.id,
       title: worldArticles.title,
@@ -219,7 +216,7 @@ export default async function WorldPage({
     .innerJoin(users, eq(users.id, worldArticles.createdBy))
     .where(and(...conditions))
     .orderBy(desc(worldArticles.updatedAt), asc(worldArticles.id))
-    .limit(pageSize).offset((page - 1) * pageSize);
+    .limit(pageSize).offset((page - 1) * pageSize));
 
   const hasFilters = Boolean(query || type || raceId || tagId);
 
@@ -235,19 +232,19 @@ export default async function WorldPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {session.role === "DM" && <Link href="/world/tags" className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-ink hover:border-accent/60"><Tags className="size-4" /> Теги мира</Link>}
-        <Link
+          {session.role === "DM" && <Link prefetch={false} href="/world/tags" className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-ink hover:border-accent/60"><Tags className="size-4" /> Теги мира</Link>}
+        <Link prefetch={false}
           href={type ? `/world/new?type=${type}` : "/world/new"}
           className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           <Plus className="size-4" />
-          Новая статья
+          Новая статья <WorldLinkPending />
         </Link>
         </div>
       </div>
 
       <nav aria-label="Разделы энциклопедии" className="flex flex-wrap gap-2">
-        {[null, ...WORLD_TYPE_ORDER].map((kind) => <Link key={kind ?? "all"} href={listUrl({ type: kind })}
+        {[null, ...WORLD_TYPE_ORDER].map((kind) => <Link prefetch={false} key={kind ?? "all"} href={listUrl({ type: kind })}
           aria-current={type === kind ? "page" : undefined}
           className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs transition ${type === kind ? "border-accent bg-accent-soft text-accent" : "border-line text-muted hover:border-accent hover:text-ink"}`}>
           {kind && <WorldTypeIcon type={kind} className="size-3.5" />}{kind ? WORLD_CATEGORY_LABEL[kind] : "Все статьи"}
@@ -294,11 +291,11 @@ export default async function WorldPage({
                   ? "По этим условиям ничего не найдено."
                   : "В мире пока нет статей."}
               </p>
-              <Link
+              <Link prefetch={false}
                 href={hasFilters ? "/world" : "/world/new"}
                 className="mt-3 inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
               >
-                {hasFilters ? "Сбросить фильтры" : "Создать первую статью"}
+                {hasFilters ? "Сбросить фильтры" : "Создать первую статью"} <WorldLinkPending />
               </Link>
             </div>
           ) : (
@@ -310,7 +307,7 @@ export default async function WorldPage({
 
                 return (
                   <li key={row.id}>
-                    <Link
+                    <Link prefetch={false}
                       href={`/world/${row.id}`}
                       className="folio-frame flex gap-3 rounded-2xl border border-line bg-panel p-3 transition hover:border-accent/70 sm:gap-4 sm:p-4"
                     >
@@ -334,7 +331,7 @@ export default async function WorldPage({
                         </div>
 
                         <h2 className="mt-1.5 break-words font-serif text-2xl font-semibold leading-tight text-ink">
-                          {row.title}
+                          {row.title} <WorldLinkPending />
                         </h2>
 
                         {excerpt ? (
@@ -361,9 +358,9 @@ export default async function WorldPage({
             </ul>
           )}
           {pageCount > 1 && <nav aria-label="Страницы списка" className="flex items-center justify-between gap-2 text-sm">
-            {page > 1 ? <Link className="rounded border border-line px-3 py-2 text-accent" href={listUrl({ page: page - 1 })}>← Предыдущая</Link> : <span />}
+            {page > 1 ? <Link prefetch={false} className="rounded border border-line px-3 py-2 text-accent" href={listUrl({ page: page - 1 })}>← Предыдущая</Link> : <span />}
             <span className="text-muted">{page} / {pageCount}</span>
-            {page < pageCount ? <Link className="rounded border border-line px-3 py-2 text-accent" href={listUrl({ page: page + 1 })}>Следующая →</Link> : <span />}
+            {page < pageCount ? <Link prefetch={false} className="rounded border border-line px-3 py-2 text-accent" href={listUrl({ page: page + 1 })}>Следующая →</Link> : <span />}
           </nav>}
         </div>
       </div>

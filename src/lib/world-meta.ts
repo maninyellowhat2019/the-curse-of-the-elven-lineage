@@ -165,3 +165,24 @@ export function worldRaceScope(rows: { id: string; type: WorldArticleType; paren
   const included = new Set(articleIds);
   return { articleIds, habitatIds: visible.filter((row) => included.has(row.id) && (row.type === "RACE" || row.type === "LOCATION")).map((row) => row.id) };
 }
+
+/** Build breadcrumbs from the already permission-filtered catalogue. */
+export function worldPathFromOptions(rows: { id: string; title: string; parentId: string | null }[], articleId: string) {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const path: { id: string; title: string }[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(articleId);
+  while (current && !seen.has(current.id) && path.length < 30) {
+    seen.add(current.id);
+    path.push({ id: current.id, title: current.title });
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return path.reverse();
+}
+
+/** JSON aggregates travel as text, independent of the database driver's JSON parser. */
+export function decodeWorldRows<T>(value: string): T[] {
+  const rows: unknown = JSON.parse(value);
+  if (!Array.isArray(rows)) throw new Error("Invalid world query result");
+  return rows as T[];
+}

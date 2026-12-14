@@ -2,30 +2,18 @@ import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import {
-  characters,
-  worldArticleTags,
-  worldArticles,
-  worldCharacterLinks,
-  worldItemLinks,
-  worldRelations,
-} from "@/db/schema";
+import { worldArticles } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import {
   canEditWorldArticle,
   canDeleteWorldArticle,
-  countWorldChildren,
   canChangeWorldVisibility,
   isWorldId,
-  loadWorldArticleOptions,
-  loadWorldCharacterOptions,
-  loadWorldItemOptions,
-  loadWorldRaceOptions,
-  loadWorldTagOptions,
   worldVisibilityFilter,
 } from "@/lib/world";
+import { loadWorldFormOptions, loadWorldArticleLinks, worldRead } from "@/lib/world-read";
 import { worldArticleToInput } from "@/lib/world-input";
 import { deleteWorldArticleAction } from "@/lib/actions/world";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
@@ -47,71 +35,38 @@ export default async function EditWorldArticlePage({
   const { id } = await params;
   if (!isWorldId(id)) notFound();
   const viewer = { userId: session.user.id, role: session.role };
+  const campaignId = session.campaign.id;
 
-  const [article] = await getDb()
+  const [article] = await worldRead("edit.record", () => getDb()
     .select()
     .from(worldArticles)
     .where(
       and(
         eq(worldArticles.id, id),
-        eq(worldArticles.campaignId, session.campaign.id),
+        eq(worldArticles.campaignId, campaignId),
         worldVisibilityFilter(viewer),
       ),
     )
-    .limit(1);
+    .limit(1));
 
   if (!article || !canEditWorldArticle(viewer, article)) {
     notFound();
   }
 
-  const [relationRows, tagRows, characterRows, itemRows, articles, races, tags, characterOptions, itemOptions] =
-    await Promise.all([
-      getDb()
-        .select({ kind: worldRelations.kind, targetId: worldRelations.targetId })
-        .from(worldRelations)
-        .innerJoin(worldArticles, eq(worldArticles.id, worldRelations.targetId))
-        .where(
-          and(
-            eq(worldRelations.sourceId, id),
-            eq(worldArticles.campaignId, session.campaign.id),
-            worldVisibilityFilter(viewer),
-          ),
-        ),
-      getDb()
-        .select({ tagId: worldArticleTags.tagId })
-        .from(worldArticleTags)
-        .where(eq(worldArticleTags.articleId, id)),
-      getDb()
-        .select({ characterId: worldCharacterLinks.characterId })
-        .from(worldCharacterLinks)
-        .innerJoin(characters, eq(characters.id, worldCharacterLinks.characterId))
-        .where(
-          and(
-            eq(worldCharacterLinks.articleId, id),
-            eq(characters.campaignId, session.campaign.id),
-            or(eq(characters.isHidden, false), eq(characters.ownerId, session.user.id)),
-          ),
-        ),
-      getDb()
-        .select({ itemId: worldItemLinks.itemId })
-        .from(worldItemLinks)
-        .where(eq(worldItemLinks.articleId, id)),
-      loadWorldArticleOptions(session.campaign.id, viewer),
-      loadWorldRaceOptions(session.campaign.id, viewer),
-      loadWorldTagOptions(session.campaign.id),
-      loadWorldCharacterOptions(session.campaign.id, viewer),
-      loadWorldItemOptions(session.campaign.id),
-    ]);
-
+  const canDelete = canDeleteWorldArticle(viewer, article);
+  const options = await loadWorldFormOptions(campaignId, viewer);
+  const links = await loadWorldArticleLinks(campaignId, viewer, id, canDelete);
+  const relationRows = links.relations.filter((row) => row.sourceId === id);
+  const { articles } = options;
   const initial = worldArticleToInput(article);
   // Do not put hidden parent/race identifiers into the form or RSC payload.
   const visibleArticleIds = new Set(articles.map((row) => row.id));
   const hiddenParent = Boolean(initial.parentId && !visibleArticleIds.has(initial.parentId));
   if (hiddenParent) initial.parentId = null;
   if (initial.raceId && !visibleArticleIds.has(initial.raceId)) initial.raceId = null;
-  initial.tagIds = tagRows.filter((row) => tags.some((tag) => tag.id === row.tagId)).map((row) => row.tagId);
-  initial.characterIds = characterRows.map((row) => row.characterId);
-  initial.itemIds = itemRows.filter((row) => itemOptions.some((item) => item.id === row.itemId)).map((row) => row.itemId);
+  initial.tagIds = links.tags.filter((row) => options.tags.some((tag) => tag.id === row.id)).map((row) => row.id);
+  initial.characterIds = links.characters.map((row) => row.id);
+  initial.itemIds = links.items.filter((row) => options.items.some((item) => item.id === row.id)).map((row) => row.id);
   initial.deityIds = relationRows
     .filter((row) => row.kind === "DEITY")
     .map((row) => row.targetId);
@@ -122,12 +77,11 @@ export default async function EditWorldArticlePage({
     .filter((row) => row.kind === "RELATED")
     .map((row) => row.targetId);
 
-  const canDelete = canDeleteWorldArticle(viewer, article);
-  const hasChildren = canDelete && (await countWorldChildren(id)) > 0;
+  const hasChildren = links.hasChildren;
   return (
     <div className="space-y-5">
       <div>
-        <Link href={`/world/${article.id}`} className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link prefetch={false} href={`/world/${article.id}`} className="text-sm text-zinc-400 transition hover:text-zinc-200">
           ← К статье
         </Link>
         <div className="mt-3"><ChapterLabel href="/world" /></div>
@@ -140,7 +94,7 @@ export default async function EditWorldArticlePage({
         initial={initial}
         mode="edit"
         articleId={article.id}
-        options={{ articles, races, tags, characters: characterOptions, items: itemOptions }}
+        options={options}
         canCreateSecret={session.role === "DM"}
         canChangeVisibility={canChangeWorldVisibility(viewer, article)}
         preserveParent={hiddenParent}

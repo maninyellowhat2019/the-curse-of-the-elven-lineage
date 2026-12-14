@@ -1,20 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Pencil, Trash2 } from "lucide-react";
 import { getDb } from "@/db";
-import {
-  characters,
-  items,
-  users,
-  worldArticleTags,
-  worldArticles,
-  worldCharacterLinks,
-  worldItemLinks,
-  worldRelations,
-  worldTags,
-} from "@/db/schema";
+import { users, worldArticles } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import {
   canDeleteWorldArticle,
@@ -23,15 +13,14 @@ import {
   WORLD_TYPE_LABEL,
   worldParentTypes,
   canEditWorldArticle,
-  countWorldChildren,
+  loadWorldArticleOptions,
+  worldPathFromOptions,
   formatWorldDateTime,
-  loadWorldChildren,
-  loadWorldPath,
-  loadWorldRaceOptions,
-  loadWorldTitleOptions,
   worldVisibilityFilter,
 } from "@/lib/world";
+import { loadWorldArticleLinks, worldRead } from "@/lib/world-read";
 import { deleteWorldArticleAction } from "@/lib/actions/world";
+import { WorldLinkPending } from "@/components/world/world-link-pending";
 import { WorldGallery } from "@/components/world/world-gallery";
 import { ChapterLabel } from "@/components/folio";
 import { WorldArticleBody } from "@/components/world/world-article-body";
@@ -64,7 +53,7 @@ function LinkSection({
       <ul className="mt-2 flex flex-wrap gap-2">
         {links.map((link) => (
           <li key={link.id} className="min-w-0 max-w-full">
-            <Link
+            <Link prefetch={false}
               href={`${hrefPrefix}${link.id}`}
               className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-line bg-panel-2 px-3 py-1.5 text-sm text-zinc-300 transition hover:border-accent/40 hover:text-accent"
             >
@@ -95,8 +84,9 @@ export default async function WorldArticlePage({
   if (!isWorldId(id)) notFound();
   const { error } = await searchParams;
   const viewer = { userId: session.user.id, role: session.role };
+  const campaignId = session.campaign.id;
 
-  const [article] = await getDb()
+  const [article] = await worldRead("article.record", () => getDb()
     .select({
       id: worldArticles.id,
       campaignId: worldArticles.campaignId,
@@ -117,120 +107,48 @@ export default async function WorldArticlePage({
     .where(
       and(
         eq(worldArticles.id, id),
-        eq(worldArticles.campaignId, session.campaign.id),
+        eq(worldArticles.campaignId, campaignId),
         worldVisibilityFilter(viewer),
       ),
     )
-    .limit(1);
+    .limit(1));
 
   if (!article) {
     notFound();
   }
 
-  const [deities, habitats, related, tags, characterLinks, itemLinks, children, path, titles, races, totalChildren, incoming] =
-    await Promise.all([
-      getDb()
-        .select({ id: worldArticles.id, title: worldArticles.title })
-        .from(worldRelations)
-        .innerJoin(worldArticles, eq(worldArticles.id, worldRelations.targetId))
-        .where(
-          and(
-            eq(worldRelations.sourceId, id),
-            eq(worldArticles.campaignId, session.campaign.id),
-            eq(worldRelations.kind, "DEITY"),
-            worldVisibilityFilter(viewer),
-          ),
-        )
-        .orderBy(asc(worldArticles.title)),
-      getDb()
-        .select({ id: worldArticles.id, title: worldArticles.title })
-        .from(worldRelations)
-        .innerJoin(worldArticles, eq(worldArticles.id, worldRelations.targetId))
-        .where(
-          and(
-            eq(worldRelations.sourceId, id),
-            eq(worldArticles.campaignId, session.campaign.id),
-            eq(worldRelations.kind, "HABITAT"),
-            worldVisibilityFilter(viewer),
-          ),
-        )
-        .orderBy(asc(worldArticles.title)),
-      getDb()
-        .select({ id: worldArticles.id, title: worldArticles.title })
-        .from(worldRelations)
-        .innerJoin(worldArticles, eq(worldArticles.id, worldRelations.targetId))
-        .where(
-          and(
-            eq(worldRelations.sourceId, id),
-            eq(worldArticles.campaignId, session.campaign.id),
-            eq(worldRelations.kind, "RELATED"),
-            worldVisibilityFilter(viewer),
-          ),
-        )
-        .orderBy(asc(worldArticles.title)),
-      getDb()
-        .select({ id: worldTags.id, name: worldTags.name })
-        .from(worldArticleTags)
-        .innerJoin(worldTags, eq(worldTags.id, worldArticleTags.tagId))
-        .where(and(eq(worldArticleTags.articleId, id), eq(worldTags.campaignId, session.campaign.id)))
-        .orderBy(asc(worldTags.name)),
-      getDb()
-        .select({
-          id: characters.id,
-          name: characters.name,
-          kind: characters.kind,
-        })
-        .from(worldCharacterLinks)
-        .innerJoin(characters, eq(characters.id, worldCharacterLinks.characterId))
-        .where(
-          and(
-            eq(worldCharacterLinks.articleId, id),
-            eq(characters.campaignId, session.campaign.id),
-            or(eq(characters.isHidden, false), eq(characters.ownerId, session.user.id)),
-          ),
-        )
-        .orderBy(asc(characters.name)),
-      getDb()
-        .select({ id: items.id, name: items.name, kind: items.kind })
-        .from(worldItemLinks)
-        .innerJoin(items, eq(items.id, worldItemLinks.itemId))
-        .where(and(eq(worldItemLinks.articleId, id), eq(items.campaignId, session.campaign.id)))
-        .orderBy(asc(items.name)),
-      loadWorldChildren(session.campaign.id, viewer, id),
-      loadWorldPath(session.campaign.id, viewer, id),
-      loadWorldTitleOptions(session.campaign.id, viewer),
-      loadWorldRaceOptions(session.campaign.id, viewer),
-      countWorldChildren(id),
-      getDb().select({ id: worldArticles.id, title: worldArticles.title, type: worldArticles.type, kind: worldRelations.kind })
-        .from(worldRelations).innerJoin(worldArticles, eq(worldArticles.id, worldRelations.sourceId))
-        .where(and(eq(worldRelations.targetId, id), eq(worldArticles.campaignId, session.campaign.id), worldVisibilityFilter(viewer)))
-        .orderBy(asc(worldArticles.title)),
-    ]);
-
-  const raceName = article.raceId
-    ? (races.find((race) => race.id === article.raceId)?.title ?? null)
-    : null;
   const canEdit = canEditWorldArticle(viewer, article);
   const canDelete = canDeleteWorldArticle(viewer, article);
-  const hasChildren = totalChildren > 0;
+  const articleOptions = await worldRead("article.catalogue", () => loadWorldArticleOptions(campaignId, viewer));
+  const { relations, tags, characters: characterLinks, items: itemLinks, hasChildren } =
+    await loadWorldArticleLinks(campaignId, viewer, id, canDelete);
+  const outgoing = relations.filter((row) => row.sourceId === id);
+  const incoming = relations.filter((row) => row.targetId === id);
+  const deities = outgoing.filter((row) => row.kind === "DEITY");
+  const habitats = outgoing.filter((row) => row.kind === "HABITAT");
+  const related = outgoing.filter((row) => row.kind === "RELATED");
+  const titles = articleOptions.map(({ id, title }) => ({ id, title }));
+  const children = articleOptions.filter((row) => row.parentId === id);
+  const path = worldPathFromOptions(articleOptions, id);
+  const raceName = articleOptions.find((row) => row.id === article.raceId && row.type === "RACE")?.title ?? null;
   const images = Array.isArray(article.images) ? article.images : [];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href="/world" className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link prefetch={false} href="/world" className="text-sm text-zinc-400 transition hover:text-zinc-200">
           ← Мир
         </Link>
 
         {canEdit || canDelete ? (
           <div className="flex flex-wrap gap-2">
             {canEdit ? (
-              <Link
+              <Link prefetch={false}
                 href={`/world/${article.id}/edit`}
                 className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40"
               >
                 <Pencil className="size-4" />
-                Редактировать
+                Редактировать <WorldLinkPending />
               </Link>
             ) : null}
 
@@ -278,7 +196,7 @@ export default async function WorldArticlePage({
       ) : null}
 
       <nav className="flex flex-wrap items-center gap-1 text-xs text-zinc-500">
-        <Link href="/world" className="transition hover:text-accent">
+        <Link prefetch={false} href="/world" className="transition hover:text-accent">
           Мир
         </Link>
         {path.map((node, index) => {
@@ -290,7 +208,7 @@ export default async function WorldArticlePage({
               {last ? (
                 <span className="min-w-0 break-words text-zinc-300">{node.title}</span>
               ) : (
-                <Link href={`/world/${node.id}`} className="min-w-0 break-words transition hover:text-accent">
+                <Link prefetch={false} href={`/world/${node.id}`} className="min-w-0 break-words transition hover:text-accent">
                   {node.title}
                 </Link>
               )}
@@ -323,7 +241,7 @@ export default async function WorldArticlePage({
           {raceName ? (
             <>
               <span aria-hidden>·</span>
-              <Link
+              <Link prefetch={false}
                 href={`/world?race=${article.raceId}`}
                 className="text-xs text-zinc-500 transition hover:text-accent"
               >
@@ -342,7 +260,7 @@ export default async function WorldArticlePage({
         {tags.length > 0 ? (
           <div className="mt-4 flex flex-wrap gap-2">
             {tags.map((tag) => (
-              <Link
+              <Link prefetch={false}
                 key={tag.id}
                 href={`/world?tag=${tag.id}`}
                 className="rounded-full border border-line bg-panel-2 px-3 py-1 text-xs text-zinc-400 transition hover:border-accent/40 hover:text-accent"
@@ -394,18 +312,18 @@ export default async function WorldArticlePage({
 
       <LinkSection title="Обитают здесь" links={incoming.filter((item) => item.kind === "HABITAT" && item.type === "BESTIARY").map((item) => ({ id: item.id, label: item.title }))} hrefPrefix="/world/" />
       <LinkSection title="Упоминают эту статью" links={[...new Map(incoming.filter((item) => item.kind !== "HABITAT").map((item) => [item.id, { id: item.id, label: item.title, hint: WORLD_TYPE_LABEL[item.type] }])).values()]} hrefPrefix="/world/" />
-      {article.type === "RACE" && <Link href={`/world?race=${article.id}`} className="inline-flex rounded border border-line bg-panel-2 px-3 py-2 text-sm text-accent hover:border-accent">Все статьи этой расы →</Link>}
+      {article.type === "RACE" && <Link prefetch={false} href={`/world?race=${article.id}`} className="inline-flex rounded border border-line bg-panel-2 px-3 py-2 text-sm text-accent hover:border-accent">Все статьи этой расы →</Link>}
       {children.length > 0 || WORLD_TYPE_ORDER.some((type) => worldParentTypes(type).includes(article.type)) ? (
         <section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5">
           <h2 className="font-serif text-2xl font-semibold text-ink">Внутри</h2>
           <div className="mt-3 flex flex-wrap gap-2">
-            {WORLD_TYPE_ORDER.filter((type) => worldParentTypes(type).includes(article.type)).map((type) => <Link key={type} href={`/world/new?type=${type}&parent=${article.id}`} className="rounded border border-line bg-panel-2 px-3 py-2 text-xs text-accent hover:border-accent">+ {WORLD_TYPE_LABEL[type]}</Link>)}
+            {WORLD_TYPE_ORDER.filter((type) => worldParentTypes(type).includes(article.type)).map((type) => <Link prefetch={false} key={type} href={`/world/new?type=${type}&parent=${article.id}`} className="rounded border border-line bg-panel-2 px-3 py-2 text-xs text-accent hover:border-accent">+ {WORLD_TYPE_LABEL[type]} <WorldLinkPending /></Link>)}
           </div>
           {children.length === 0 && <p className="mt-3 text-sm text-muted">Пока нет доступных дочерних статей.</p>}
           <ul className="mt-2 space-y-1.5">
             {children.map((child) => (
               <li key={child.id}>
-                <Link
+                <Link prefetch={false}
                   href={`/world/${child.id}`}
                   className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-zinc-300 transition hover:border-accent/40 hover:text-accent"
                 >

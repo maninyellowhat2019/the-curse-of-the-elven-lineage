@@ -20,7 +20,7 @@ export default async function WorldTagsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link href="/world" className="text-sm text-zinc-400 transition hover:text-zinc-200">
+        <Link prefetch={false} href="/world" className="text-sm text-zinc-400 transition hover:text-zinc-200">
           ← Мир
         </Link>
         <div className="mt-3"><ChapterLabel href="/world" /></div>
