@@ -12,7 +12,7 @@ import {
   type WorldVisibility,
 } from "@/db/schema";
 import { textExcerpt } from "./dates";
-import { canReadWorldVisibility, visibleWorldHierarchy, worldAncestorIds, WORLD_TREE_ORDER, WORLD_TREE_TYPES } from "./world-meta";
+import { canReadWorldVisibility, visibleWorldHierarchy, worldAncestorIds, worldPathFromOptions, WORLD_TREE_ORDER, WORLD_TREE_TYPES } from "./world-meta";
 
 export * from "./world-meta";
 
@@ -253,18 +253,7 @@ export async function loadWorldPath(campaignId: string, viewer: Viewer, articleI
     .from(worldArticles)
     .where(and(eq(worldArticles.campaignId, campaignId), worldVisibilityFilter(viewer)));
 
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const path: { id: string; title: string }[] = [];
-  const seen = new Set<string>();
-  let current = byId.get(articleId);
-
-  while (current && !seen.has(current.id) && path.length < 30) {
-    seen.add(current.id);
-    path.push({ id: current.id, title: current.title });
-    current = current.parentId ? byId.get(current.parentId) : undefined;
-  }
-
-  return path.reverse();
+  return worldPathFromOptions(rows, articleId);
 }
 
 export async function loadWorldChildren(campaignId: string, viewer: Viewer, parentId: string) {

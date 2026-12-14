@@ -542,12 +542,12 @@ export function WorldArticleForm({
       </Section>
 
       <Section title="Теги" hint="Теги ведёт мастер; здесь можно выбрать подходящие.">
-        {canCreateSecret && <Link href="/world/tags" target="_blank" rel="noopener noreferrer" className="inline-block text-sm text-accent underline underline-offset-2">Управление тегами (новая вкладка)</Link>}
+        {canCreateSecret && <Link prefetch={false} href="/world/tags" target="_blank" rel="noopener noreferrer" className="inline-block text-sm text-accent underline underline-offset-2">Управление тегами (новая вкладка)</Link>}
         {options.tags.length === 0 ? (
           <p className="text-sm text-zinc-500">
             Тегов пока нет.{" "}
             {canCreateSecret ? (
-              <Link href="/world/tags" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+              <Link prefetch={false} href="/world/tags" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
                 Добавить теги
               </Link>
             ) : (
@@ -709,7 +709,7 @@ export function WorldArticleForm({
                 : "Создать статью"}
           </SubmitButton>
         </div>
-        <Link
+        <Link prefetch={false}
           href={mode === "edit" && articleId ? `/world/${articleId}` : "/world"}
           className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-center text-sm text-zinc-300 transition hover:border-accent/40"
         >
