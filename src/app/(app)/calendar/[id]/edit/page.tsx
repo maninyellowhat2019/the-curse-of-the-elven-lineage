@@ -58,6 +58,7 @@ export default async function EditMeetingPage({
         initial={meetingToInput(meeting)}
         mode="edit"
         meetingId={meeting.id}
+        revision={meeting.revision}
         canManageDate={manageable}
         today={todayIsoDate()}
       />

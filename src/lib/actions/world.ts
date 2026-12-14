@@ -399,11 +399,9 @@ async function prepareWorldArticle(
     [
       "RACE",
       "STATE",
-      "SETTLEMENT",
       "LOCATION",
       "DEITY",
       "HISTORY",
-      "LEGEND",
       "CHARACTER",
       "BESTIARY",
     ],

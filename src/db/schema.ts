@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -71,6 +73,13 @@ export const sessions = pgTable(
   },
   (table) => [index("sessions_user_id_idx").on(table.userId)],
 );
+
+/** Shared rate limits across Vercel functions. Keys contain no raw email or IP. */
+export const authRateLimits = pgTable("auth_rate_limits", {
+  key: text("key").primaryKey(),
+  attempts: integer("attempts").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (table) => [index("auth_rate_limits_expires_idx").on(table.expiresAt)]).enableRLS();
 
 export const characters = pgTable(
   "characters",
@@ -227,6 +236,7 @@ export const meetings = pgTable(
     meetingDate: date("meeting_date").notNull(),
     /** Сюжет прошедшей игры. Заполнять и править может любой участник кампании. */
     summary: text("summary").notNull().default(""),
+    revision: integer("revision").notNull().default(0),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -287,11 +297,9 @@ export type GameRequest = typeof requests.$inferSelect;
 export type WorldArticleType =
   | "RACE"
   | "STATE"
-  | "SETTLEMENT"
   | "LOCATION"
   | "DEITY"
   | "HISTORY"
-  | "LEGEND"
   | "CHARACTER"
   | "BESTIARY";
 
@@ -341,6 +349,7 @@ export const worldArticles = pgTable(
     index("world_articles_parent_idx").on(table.parentId),
     index("world_articles_race_idx").on(table.raceId),
     index("world_articles_type_idx").on(table.type),
+    check("world_articles_type_check", sql`${table.type} in ('RACE', 'STATE', 'LOCATION', 'DEITY', 'HISTORY', 'CHARACTER', 'BESTIARY')`),
     index("world_articles_visibility_idx").on(table.visibility),
   ],
 );

@@ -32,12 +32,14 @@ export function MeetingForm({
   initial,
   mode,
   meetingId,
+  revision,
   canManageDate,
   today,
 }: {
   initial: MeetingInput;
   mode: "create" | "edit";
   meetingId?: string;
+  revision?: number;
   canManageDate: boolean;
   today: string;
 }) {
@@ -54,7 +56,7 @@ export function MeetingForm({
   return (
     <form action={formAction} noValidate className="space-y-4">
       <input type="hidden" name="payload" value={JSON.stringify(value)} />
-      {meetingId ? <input type="hidden" name="id" value={meetingId} /> : null}
+      {meetingId ? <><input type="hidden" name="id" value={meetingId} /><input type="hidden" name="revision" value={revision ?? ""} /></> : null}
 
       {state.error ? (
         <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger-ink">

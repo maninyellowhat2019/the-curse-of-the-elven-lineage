@@ -286,7 +286,7 @@ export function WorldArticleForm({
     .map((article) => ({
       id: article.id,
       label: article.title,
-      hint: article.type === "RACE" ? "Раса" : "Локация",
+      hint: article.type === "RACE" ? "Раса" : "Города и локации",
     }));
 
   const relatedOptions = options.articles
@@ -425,7 +425,7 @@ export function WorldArticleForm({
 
       {(parentRequired || WORLD_RACE_FIELD_TYPES.has(value.type)) && <Section
         title="Иерархия и раса"
-        hint="Раса — корень мира. Государство и бог входят в расу, город и локация — в расу, государство или другую локацию."
+        hint="Раса — корень мира. Государство и бог входят в расу, города и локации — в расу, государство или другое место."
       >
         {parentRequired ? (
           <Field

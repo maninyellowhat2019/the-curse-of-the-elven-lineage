@@ -18,9 +18,10 @@ export default function RegisterPage() {
     >
       <div className="space-y-1">
         <h2 className="text-lg font-semibold">Регистрация</h2>
-        <p className="text-sm text-zinc-400">Создайте аккаунт участника кампании.</p>
+        <p className="text-sm text-zinc-400">Регистрация доступна по приглашению мастера.</p>
       </div>
 
+      <Field label="Код приглашения" name="inviteCode" type="password" autoComplete="off" maxLength={1024} required />
       <Field
         label="Имя"
         name="displayName"
