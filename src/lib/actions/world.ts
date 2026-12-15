@@ -1,5 +1,6 @@
 "use server";
 
+import { prepareExplicitReferences } from "@/lib/world-text";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
@@ -552,7 +553,8 @@ export async function createWorldArticleAction(_prev: WorldActionState, formData
   if (!session.campaign) return { error: "Кампания не найдена." };
   const campaignId = session.campaign.id;
   const viewer = { userId: session.user.id, role: session.role };
-  const parsed = parseWorldArticleInput(readPayload(formData));
+  const raw = readPayload(formData);
+  const parsed = parseWorldArticleInput(raw);
   if (!parsed.ok) return { error: parsed.error };
   if (!canCreateWorldVisibility(viewer, parsed.value.visibility)) return { error: "Секретную статью может создать только мастер." };
   const result = await getDb().transaction(async (tx): Promise<Result<string>> => {
@@ -560,12 +562,17 @@ export async function createWorldArticleAction(_prev: WorldActionState, formData
     if (await titleTaken(tx, campaignId, viewer, parsed.value.title)) return { ok: false, error: "Статья с таким названием уже есть." };
     const prepared = await prepareWorldArticle(tx, session, parsed.value);
     if (!prepared.ok) return prepared;
-    const [created] = await tx.insert(worldArticles).values({ campaignId, createdBy: session.user.id, ...articleFields(prepared.value) })
+    const refs=prepareExplicitReferences(parsed.value.body,(raw as {inlineLinks?:unknown})?.inlineLinks,{});
+    if(!refs)return {ok:false,error:"Некорректные внутренние ссылки (максимум 60)."};
+    const valid=await validateArticleLinks(tx,session,refs.newTargets,["RACE","STATE","LOCATION","DEITY","HISTORY","CHARACTER","BESTIARY"]);
+    if(!valid.ok)return valid;
+    const [created] = await tx.insert(worldArticles).values({ campaignId, createdBy: session.user.id, ...articleFields(prepared.value),inlineLinks:refs.links })
       .returning({ id: worldArticles.id });
     await saveLinks(tx, created.id, prepared.value);
     return { ok: true, value: created.id };
   });
   if (!result.ok) return { error: result.error };
+  revalidatePath("/");
   revalidatePath("/world");
   revalidatePath("/world/[id]", "page");
   revalidatePath("/world/[id]/edit", "page");
@@ -599,7 +606,11 @@ export async function updateWorldArticleAction(_prev: WorldActionState, formData
     if (!prepared.ok) return prepared;
     const hiddenError = await preserveHiddenLinks(tx, session, existing, prepared.value);
     if (hiddenError) return hiddenError;
-    await tx.update(worldArticles).set({ ...articleFields(prepared.value), updatedAt: new Date() })
+    const refs=prepareExplicitReferences(parsed.value.body,(raw as {inlineLinks?:unknown})?.inlineLinks,existing.inlineLinks);
+    if(!refs||refs.newTargets.includes(id))return {ok:false,error:"Некорректные внутренние ссылки (максимум 60, без ссылки на эту статью)."};
+    const valid=await validateArticleLinks(tx,session,refs.newTargets,["RACE","STATE","LOCATION","DEITY","HISTORY","CHARACTER","BESTIARY"],id);
+    if(!valid.ok)return valid;
+    await tx.update(worldArticles).set({ ...articleFields(prepared.value),inlineLinks:refs.links, updatedAt: new Date() })
       .where(and(eq(worldArticles.id, id), eq(worldArticles.campaignId, campaignId)));
     await tx.delete(worldRelations).where(eq(worldRelations.sourceId, id));
     await tx.delete(worldArticleTags).where(eq(worldArticleTags.articleId, id));
@@ -609,6 +620,7 @@ export async function updateWorldArticleAction(_prev: WorldActionState, formData
     return { ok: true, value: id };
   });
   if (!result.ok) return { error: result.error };
+  revalidatePath("/");
   revalidatePath("/world");
   revalidatePath("/world/[id]", "page");
   revalidatePath("/world/[id]/edit", "page");
@@ -633,6 +645,7 @@ export async function deleteWorldArticleAction(formData: FormData): Promise<void
   });
   if (result === "children") redirect(`/world/${id}?error=children`);
   if (result === "forbidden") redirect(`/world/${id}`);
+  revalidatePath("/");
   revalidatePath("/world");
   revalidatePath("/world/[id]", "page");
   revalidatePath("/world/[id]/edit", "page");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useRef } from "react";
 import Link from "next/link";
 import { Globe, Lock } from "lucide-react";
 import { createNoteAction, updateNoteAction, type NoteActionState } from "@/lib/actions/notes";
@@ -30,6 +30,7 @@ export function NoteForm({
   mode: "create" | "edit";
   noteId?: string;
 }) {
+  const editor=useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState<NoteInput>(initial);
   const [state, formAction, pending] = useActionState<NoteActionState, FormData>(
     mode === "edit" ? updateNoteAction : createNoteAction,
@@ -40,6 +41,13 @@ export function NoteForm({
     setValue((previous) => ({ ...previous, [key]: next }));
   }
 
+  function format(prefix:string,suffix=""){
+    const input=editor.current;if(!input)return;
+    const a=input.selectionStart,b=input.selectionEnd;
+    const selection=value.body.slice(a,b);
+    const next=value.body.slice(0,a)+prefix+selection+suffix+value.body.slice(b);
+    if(next.length<=NOTE_BODY_LIMIT){update("body",next);requestAnimationFrame(()=>{input.focus();input.setSelectionRange(a+prefix.length,a+prefix.length+selection.length);});}
+  }
   return (
     <form action={formAction} noValidate className="space-y-4">
       <input type="hidden" name="payload" value={JSON.stringify(value)} />
@@ -67,8 +75,12 @@ export function NoteForm({
           />
         </Field>
 
+        <div className="flex flex-wrap gap-2" aria-label="Форматирование">
+          {[["Жирный","**","**"],["Курсив","_","_"],["Заголовок", "\n## ",""],["Список", "\n- ",""],["Чек-лист", "\n- [ ] ",""]].map(([label,prefix,suffix])=><button key={label} type="button" className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm" onClick={()=>format(prefix,suffix)}>{label}</button>)}
+        </div>
         <Field label="Текст" hint={`До ${NOTE_BODY_LIMIT.toLocaleString("ru-RU")} символов`}>
           <textarea
+            ref={editor}
             value={value.body}
             rows={14}
             maxLength={NOTE_BODY_LIMIT}

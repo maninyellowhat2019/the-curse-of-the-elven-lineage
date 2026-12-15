@@ -22,6 +22,7 @@ export type WorldArticleInput = {
   title: string;
   summary: string;
   body: string;
+  inlineLinks?: Record<string,string>;
   visibility: WorldVisibility;
   parentId: string | null;
   raceId: string | null;

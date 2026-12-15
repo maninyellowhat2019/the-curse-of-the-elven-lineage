@@ -1,3 +1,5 @@
+import { MarkRead } from "@/components/calendar/mark-read";
+import { PendingButton } from "@/components/pending-button";
 import { ChapterLabel } from "@/components/folio";
 import { JournalRule } from "@/components/folio-journal";
 import type { Metadata } from "next";
@@ -17,6 +19,7 @@ import {
   requestVisibilityFilter,
 } from "@/lib/calendar";
 import {
+  reopenRequestAction,
   answerRequestAction,
   completeRequestAction,
   deleteRequestAction,
@@ -50,6 +53,9 @@ export default async function RequestPage({
   const [request] = await getDb()
     .select({
       id: requests.id,
+      revision: requests.revision,
+      assigneeUnread: requests.assigneeUnread,
+      authorUnread: requests.authorUnread,
       title: requests.title,
       body: requests.body,
       answer: requests.answer,
@@ -88,6 +94,7 @@ export default async function RequestPage({
 
   return (
     <div className="space-y-4">
+      {((request.assignedTo===session.user.id&&request.assigneeUnread)||(request.createdBy===session.user.id&&request.authorUnread))&&<MarkRead id={request.id} revision={request.revision}/>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/calendar/requests"
@@ -209,15 +216,16 @@ export default async function RequestPage({
               </span>
             </label>
 
-            <button
+            <PendingButton
               type="submit"
               className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-action-ink transition hover:bg-accent/90 sm:w-auto"
             >
               Сохранить ответ
-            </button>
+            </PendingButton>
           </form>
         ) : null}
 
+        {canRespond && isDone && <form action={reopenRequestAction} className="mt-4 border-t border-line pt-4"><input type="hidden" name="id" value={request.id}/><PendingButton className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2 text-sm text-accent">Вернуть в работу</PendingButton></form>}
         {canRespond && !isDone ? (
           <div className="mt-4 border-t border-line pt-4">
             <p className="text-xs text-muted">
@@ -225,13 +233,13 @@ export default async function RequestPage({
             </p>
             <form action={completeRequestAction} className="mt-2">
               <input type="hidden" name="id" value={request.id} />
-              <button
+              <PendingButton
                 type="submit"
                 className="inline-flex items-center gap-2 rounded-xl border border-accent-2/30 bg-accent-2/10 px-3 py-2 text-sm text-patina-ink transition hover:bg-accent-2/20"
               >
                 <CheckCircle2 className="size-4" />
                 Отметить выполненным
-              </button>
+              </PendingButton>
             </form>
           </div>
         ) : null}

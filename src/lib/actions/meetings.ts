@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { meetings, requests } from "@/db/schema";
+import { visibleNpc } from "@/lib/meeting-links";
+import { worldVisibilityFilter, isWorldId } from "@/lib/world";
+import { meetings, requests, characters, items, worldArticles, meetingCharacterLinks, meetingItemLinks, meetingWorldLinks } from "@/db/schema";
 import { canManageMeeting } from "@/lib/calendar";
 import { parseMeetingInput, parseMeetingSummary, parseMeetingRevision } from "@/lib/meeting-input";
 import { requireSession, type Session } from "@/lib/auth";
@@ -64,6 +66,7 @@ export async function createMeetingAction(
     })
     .returning({ id: meetings.id });
 
+  revalidatePath("/");
   revalidatePath("/calendar");
   redirect(`/calendar/${created.id}`);
 }
@@ -115,6 +118,7 @@ export async function updateMeetingAction(
   }
 
   if (!saved.length) return { error: "Встреча уже изменена. Скопируйте свой текст, откройте актуальную версию и объедините изменения вручную." };
+  revalidatePath("/");
   revalidatePath("/calendar");
   revalidatePath(`/calendar/${id}`);
   redirect(`/calendar/${id}`);
@@ -145,6 +149,39 @@ export async function deleteMeetingAction(formData: FormData): Promise<void> {
   }
 
   await db.delete(meetings).where(eq(meetings.id, id));
+  revalidatePath("/");
   revalidatePath("/calendar");
   redirect("/calendar");
+}
+
+export async function changeMeetingLinkAction(_prev:MeetingActionState,formData:FormData):Promise<MeetingActionState>{
+ const session=await requireSession(),id=formData.get("id"),target=formData.get("target"),kind=formData.get("kind"),op=formData.get("op");
+ if(!session.campaign||!isWorldId(id)||!isWorldId(target)||!["world","npc","item"].includes(String(kind))||!["add","remove"].includes(String(op))) return {error:"Некорректная связь."};
+ const rev=parseMeetingRevision(formData.get("revision"));
+ if(rev===null)return {error:"Обновите страницу."};
+ const campaign=session.campaign.id,viewer={userId:session.user.id,role:session.role};
+ const result=await getDb().transaction(async tx=>{
+  const [meeting]=await tx.select({revision:meetings.revision}).from(meetings).where(and(eq(meetings.id,id),eq(meetings.campaignId,campaign))).for("update");
+  if(!meeting||meeting.revision!==rev)return "Встреча изменена. Обновите страницу.";
+  if(kind==="world"){
+    const [row]=await tx.select({id:worldArticles.id}).from(worldArticles).where(and(eq(worldArticles.id,target),eq(worldArticles.campaignId,campaign),worldVisibilityFilter(viewer)));
+    if(!row)return "Статья недоступна.";
+    if(op==="add")await tx.insert(meetingWorldLinks).values({meetingId:id,articleId:target}).onConflictDoNothing();
+    else await tx.delete(meetingWorldLinks).where(and(eq(meetingWorldLinks.meetingId,id),eq(meetingWorldLinks.articleId,target)));
+  }else if(kind==="npc"){
+    const [row]=await tx.select({id:characters.id}).from(characters).where(and(eq(characters.id,target),visibleNpc(campaign,viewer)));
+    if(!row)return "NPC недоступен.";
+    if(op==="add")await tx.insert(meetingCharacterLinks).values({meetingId:id,characterId:target}).onConflictDoNothing();
+    else await tx.delete(meetingCharacterLinks).where(and(eq(meetingCharacterLinks.meetingId,id),eq(meetingCharacterLinks.characterId,target)));
+  }else{
+    const [row]=await tx.select({id:items.id}).from(items).where(and(eq(items.id,target),eq(items.campaignId,campaign)));
+    if(!row)return "Предмет недоступен.";
+    if(op==="add")await tx.insert(meetingItemLinks).values({meetingId:id,itemId:target}).onConflictDoNothing();
+    else await tx.delete(meetingItemLinks).where(and(eq(meetingItemLinks.meetingId,id),eq(meetingItemLinks.itemId,target)));
+  }
+  await tx.update(meetings).set({updatedAt:new Date(),revision:sql`${meetings.revision}+1`}).where(eq(meetings.id,id));
+  return null;
+ });
+ if(result)return {error:result};
+ revalidatePath("/");revalidatePath("/calendar");revalidatePath(`/calendar/${id}`);return {};
 }

@@ -1,3 +1,4 @@
+import { PlayPanel } from "./play-panel";
 import type { ReactNode } from "react";
 import { EyeOff, Shield } from "lucide-react";
 import type { Character } from "@/db/schema";
@@ -126,6 +127,7 @@ export function CharacterSheet({
         ) : null}
       </header>
 
+      {isOwner && <PlayPanel c={{id:character.id,revision:character.revision,hpCurrent:character.hpCurrent,hpMax:character.hpMax,hpTemp:character.hpTemp,inspiration:character.inspiration,conditions:character.conditions,concentration:character.concentration,deathSuccesses:character.deathSuccesses,deathFailures:character.deathFailures,spellSlots:character.spellSlots,spellSlotsUsed:character.spellSlotsUsed,level:character.level,hitDiceSpent:character.hitDiceSpent,abilities:character.abilities,saveProfs:character.saveProfs,skillProfs:character.skillProfs}}/>}
       {privateVisible ? (
         <>
           <Block title="Характеристики и навыки">

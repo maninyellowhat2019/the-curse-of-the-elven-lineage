@@ -111,6 +111,13 @@ export const characters = pgTable(
     saveProfs: jsonb("save_profs").$type<AbilityKey[]>().notNull(),
     skillProfs: jsonb("skill_profs").$type<SkillRanks>().notNull(),
 
+    isActive: boolean("is_active").notNull().default(false),
+    revision: integer("revision").notNull().default(0),
+    concentration: text("concentration").notNull().default(""),
+    deathSuccesses: integer("death_successes").notNull().default(0),
+    deathFailures: integer("death_failures").notNull().default(0),
+    hitDiceSpent: integer("hit_dice_spent").notNull().default(0),
+    spellSlotsUsed: jsonb("spell_slots_used").$type<Record<string, number>>().notNull().default({}),
     hpMax: integer("hp_max").notNull().default(0),
     hpCurrent: integer("hp_current").notNull().default(0),
     hpTemp: integer("hp_temp").notNull().default(0),
@@ -141,6 +148,7 @@ export const characters = pgTable(
   (table) => [
     index("characters_campaign_idx").on(table.campaignId),
     index("characters_owner_idx").on(table.ownerId),
+    uniqueIndex("characters_active_pc_idx").on(table.campaignId, table.ownerId).where(sql`${table.isActive} and ${table.kind} = 'PC'`),
   ],
 );
 
@@ -276,6 +284,9 @@ export const requests = pgTable(
     isPublic: boolean("is_public").notNull().default(false),
     status: text("status").$type<RequestStatus>().notNull().default("PENDING"),
     /** Ответ адресата. Один текст, его можно изменить. */
+    assigneeUnread: boolean("assignee_unread").notNull().default(true),
+    authorUnread: boolean("author_unread").notNull().default(false),
+    revision: integer("revision").notNull().default(0),
     answer: text("answer").notNull().default(""),
     answeredAt: timestamp("answered_at", { withTimezone: true }),
 
@@ -325,6 +336,7 @@ export const worldArticles = pgTable(
     title: text("title").notNull(),
     summary: text("summary").notNull().default(""),
     body: text("body").notNull().default(""),
+    inlineLinks: jsonb("inline_links").$type<Record<string, string>>().notNull().default({}),
     visibility: text("visibility").$type<WorldVisibility>().notNull().default("DRAFT"),
 
     /** Родитель в иерархии: раса → государство → город/локация. */
@@ -447,3 +459,24 @@ export const worldArticleTags = pgTable(
     index("world_article_tags_tag_idx").on(table.tagId),
   ],
 );
+
+/** Избранные заметки — личная настройка, не влияет на авторство и видимость. */
+export const noteFavorites = pgTable("note_favorites", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  noteId: uuid("note_id").notNull().references(() => notes.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.userId, t.noteId] }), index("note_favorites_note_idx").on(t.noteId)]).enableRLS();
+
+export const meetingWorldLinks = pgTable("meeting_world_links", {
+  meetingId: uuid("meeting_id").notNull().references(() => meetings.id, { onDelete: "cascade" }),
+  articleId: uuid("article_id").notNull().references(() => worldArticles.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.meetingId, t.articleId] }), index("meeting_world_article_idx").on(t.articleId)]).enableRLS();
+
+export const meetingCharacterLinks = pgTable("meeting_character_links", {
+  meetingId: uuid("meeting_id").notNull().references(() => meetings.id, { onDelete: "cascade" }),
+  characterId: uuid("character_id").notNull().references(() => characters.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.meetingId, t.characterId] }), index("meeting_character_character_idx").on(t.characterId)]).enableRLS();
+
+export const meetingItemLinks = pgTable("meeting_item_links", {
+  meetingId: uuid("meeting_id").notNull().references(() => meetings.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.meetingId, t.itemId] }), index("meeting_item_item_idx").on(t.itemId)]).enableRLS();

@@ -61,6 +61,7 @@ export default async function EditWorldArticlePage({
   const initial = worldArticleToInput(article);
   // Do not put hidden parent/race identifiers into the form or RSC payload.
   const visibleArticleIds = new Set(articles.map((row) => row.id));
+  initial.inlineLinks=Object.fromEntries(Object.entries(article.inlineLinks).filter(([,target])=>visibleArticleIds.has(target)));
   const hiddenParent = Boolean(initial.parentId && !visibleArticleIds.has(initial.parentId));
   if (hiddenParent) initial.parentId = null;
   if (initial.raceId && !visibleArticleIds.has(initial.raceId)) initial.raceId = null;

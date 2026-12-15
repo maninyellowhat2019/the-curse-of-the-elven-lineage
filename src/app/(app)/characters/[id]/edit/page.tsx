@@ -44,6 +44,7 @@ export default async function EditCharacterPage({ params }: { params: Promise<{ 
         initial={characterToInput(character)}
         mode="edit"
         characterId={character.id}
+        revision={character.revision}
         canChooseKind={false}
       />
 

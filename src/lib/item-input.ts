@@ -81,7 +81,8 @@ export function parseItemInput(raw: unknown): ParseResult {
   }
 
   const ownerSource = typeof source.ownerCharacterId === "string" ? source.ownerCharacterId.trim() : "";
-  const ownerCharacterId = UUID_PATTERN.test(ownerSource) ? ownerSource : "";
+  if ((source.ownerCharacterId != null && typeof source.ownerCharacterId !== "string") || (ownerSource && !UUID_PATTERN.test(ownerSource))) return {ok:false,error:"Некорректный владелец предмета."};
+  const ownerCharacterId = ownerSource;
 
   return {
     ok: true,

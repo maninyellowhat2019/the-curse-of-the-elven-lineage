@@ -80,3 +80,16 @@ export {
   textExcerpt,
   todayIsoDate,
 } from "./dates";
+
+/** Notifications only for the two participants, including new answers/status changes. */
+export function unreadRequestFilter(userId:string) {
+ return or(and(eq(requests.assignedTo,userId),eq(requests.assigneeUnread,true)),and(eq(requests.createdBy,userId),eq(requests.authorUnread,true)));
+}
+export async function requestCounts(campaignId:string,userId:string) {
+ const db=getDb(),scope=eq(requests.campaignId,campaignId);
+ const [active,unread]=await Promise.all([
+ db.select({id:requests.id}).from(requests).where(and(scope,eq(requests.assignedTo,userId),eq(requests.status,"PENDING"))),
+ db.select({id:requests.id}).from(requests).where(and(scope,unreadRequestFilter(userId)))
+ ]);
+ return {active:active.length,unread:unread.length};
+}
