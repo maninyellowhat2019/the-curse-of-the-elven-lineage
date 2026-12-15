@@ -148,11 +148,13 @@ export function CharacterForm({
   initial,
   mode,
   characterId,
+  revision,
   canChooseKind,
 }: {
   initial: CharacterInput;
   mode: "create" | "edit";
   characterId?: string;
+  revision?: number;
   canChooseKind: boolean;
 }) {
   const [value, setValue] = useState<CharacterInput>(initial);
@@ -210,7 +212,7 @@ export function CharacterForm({
   return (
     <form action={formAction} noValidate className="space-y-4">
       <input type="hidden" name="payload" value={JSON.stringify(value)} />
-      {characterId ? <input type="hidden" name="id" value={characterId} /> : null}
+      {characterId ? <><input type="hidden" name="id" value={characterId} /><input type="hidden" name="revision" value={revision}/></> : null}
 
       {state.error ? (
         <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger-ink">
@@ -262,7 +264,7 @@ export function CharacterForm({
               <button
                 key={kind}
                 type="button"
-                onClick={() => update("kind", kind)}
+                onClick={() => setValue(prev=>({...prev,kind,isHidden:kind==="NPC"}))}
                 className={`rounded-xl border px-4 py-2 text-sm transition ${
                   value.kind === kind
                     ? "border-accent/60 bg-accent-soft text-accent"

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and,eq } from "drizzle-orm";
 import { Pencil, Scale, Coins, UserRound } from "lucide-react";
 import { getDb } from "@/db";
 import { characters, items } from "@/db/schema";
@@ -46,7 +46,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const [row] = await getDb()
     .select()
     .from(items)
-    .leftJoin(characters, eq(items.ownerCharacterId, characters.id))
+    .leftJoin(characters, and(eq(items.ownerCharacterId, characters.id),eq(characters.campaignId,session.campaign.id)))
     .where(eq(items.id, id))
     .limit(1);
   const item = row?.items;

@@ -46,7 +46,7 @@ export default async function EditItemPage({ params }: { params: Promise<{ id: s
       </div>
 
       <ItemForm
-        initial={itemToInput(item)}
+        initial={{...itemToInput(item),ownerCharacterId:item.ownerCharacterId&&!characterOptions.some(c=>c.id===item.ownerCharacterId)?"__KEEP__":item.ownerCharacterId??""}}
         mode="edit"
         itemId={item.id}
         characterOptions={characterOptions}

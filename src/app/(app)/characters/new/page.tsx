@@ -28,7 +28,7 @@ export default async function NewCharacterPage({
         </h1>
         <p className="mt-1 text-sm text-muted">
           {initialKind === "NPC"
-            ? "NPC видят все участники кампании."
+            ? "Новый NPC скрыт по умолчанию."
             : "Лимит — 5 личных персонажей на аккаунт."}
         </p>
       </div>

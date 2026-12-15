@@ -2,11 +2,11 @@ import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
-import { and, asc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters, items } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
-import { canEditItem } from "@/lib/items";
+import { canEditItem, loadCharacterOptions } from "@/lib/items";
 import { deleteItemAction } from "@/lib/actions/items";
 import {
   ITEM_KINDS,
@@ -32,7 +32,7 @@ function escapeLike(value: string): string {
 export default async function ItemsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; kind?: string; rarity?: string }>;
+  searchParams: Promise<{ q?: string; kind?: string; rarity?: string; owner?:string; sort?:string }>;
 }) {
   const session = await requireSession();
 
@@ -41,13 +41,16 @@ export default async function ItemsPage({
   }
 
   const params = await searchParams;
-  const query = (params.q ?? "").trim().slice(0, 80);
+  const query = (typeof params.q==="string"?params.q:"").trim().slice(0, 80);
   const kind = ITEM_KINDS.some((entry) => entry.key === params.kind) ? (params.kind as ItemKind) : null;
   const rarity = ITEM_RARITIES.some((entry) => entry.key === params.rarity)
     ? (params.rarity as ItemRarity)
     : null;
 
   const viewer = { userId: session.user.id, role: session.role };
+  const owners=await loadCharacterOptions(session.campaign.id,viewer);
+  const owner= params.owner==="mine"||params.owner==="none"||owners.some(o=>o.id===params.owner)?params.owner:"";
+  const sort=["name","rarity","price","updated"].includes(params.sort??"")?params.sort:"name";
   const conditions: SQL[] = [eq(items.campaignId, session.campaign.id)];
 
   if (query) {
@@ -73,6 +76,10 @@ export default async function ItemsPage({
     conditions.push(eq(items.rarity, rarity));
   }
 
+  if(owner==="mine") conditions.push(eq(characters.ownerId,session.user.id));
+  else if(owner==="none") conditions.push(isNull(items.ownerCharacterId));
+  else if(owner) conditions.push(eq(items.ownerCharacterId,owner));
+  const order = sort==="updated"?desc(items.updatedAt):sort==="price"?desc(sql`${items.priceAmount} * case ${items.priceCoin} when 'pp' then 1000 when 'gp' then 100 when 'ep' then 50 when 'sp' then 10 else 1 end`):sort==="rarity"?desc(sql`case ${items.rarity} when 'artifact' then 6 when 'legendary' then 5 when 'veryRare' then 4 when 'rare' then 3 when 'uncommon' then 2 when 'common' then 1 else 0 end`):asc(items.name);
   const rows = await getDb()
     .select({
       id: items.id,
@@ -90,11 +97,11 @@ export default async function ItemsPage({
       createdBy: items.createdBy,
     })
     .from(items)
-    .leftJoin(characters, eq(items.ownerCharacterId, characters.id))
+    .leftJoin(characters, and(eq(items.ownerCharacterId, characters.id),eq(characters.campaignId,session.campaign.id),or(eq(characters.isHidden,false),eq(characters.ownerId,session.user.id))))
     .where(and(...conditions))
-    .orderBy(asc(items.name));
+    .orderBy(order,asc(items.name),asc(items.id));
 
-  const filtersActive = Boolean(query || kind || rarity);
+  const filtersActive = Boolean(query || kind || rarity || owner || sort!=="name");
 
   return (
     <div className="space-y-6">
@@ -115,7 +122,7 @@ export default async function ItemsPage({
       </div>
 
       <form action="/items" className="folio-frame rounded-2xl border border-line bg-panel p-3 sm:p-4">
-        <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           <input
             type="search"
             name="q"
@@ -142,6 +149,11 @@ export default async function ItemsPage({
             ))}
           </select>
 
+          <select name="owner" defaultValue={owner} className={inputClass} aria-label="Владелец">
+            <option value="">Все владельцы</option><option value="mine">Мои персонажи</option><option value="none">Без владельца</option>
+            {owners.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+          <select name="sort" defaultValue={sort} className={inputClass} aria-label="Сортировка"><option value="name">По названию</option><option value="rarity">По редкости</option><option value="price">По цене (дорогие сверху)</option><option value="updated">По обновлению</option></select>
           <button
             type="submit"
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-ink transition hover:border-accent/40"

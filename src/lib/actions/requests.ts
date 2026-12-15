@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { meetings, memberships, requests } from "@/db/schema";
 import { canDeleteRequest, canRespondRequest } from "@/lib/calendar";
 import { normalizeAnswer, parseRequestInput } from "@/lib/request-input";
+import { isWorldId } from "@/lib/world-meta";
 import { requireSession, type Session } from "@/lib/auth";
 
 export type RequestActionState = { error?: string };
@@ -26,7 +27,7 @@ function readPayload(formData: FormData): unknown {
 }
 
 async function loadRequest(session: Session, id: string) {
-  if (!session.campaign) {
+  if (!session.campaign || !isWorldId(id)) {
     return null;
   }
 
@@ -99,6 +100,7 @@ export async function createRequestAction(
     })
     .returning({ id: requests.id });
 
+  revalidatePath("/");
   revalidatePath("/calendar");
   revalidatePath("/calendar/requests");
   redirect(`/calendar/requests/${created.id}`);
@@ -114,7 +116,8 @@ export async function deleteRequestAction(formData: FormData): Promise<void> {
     canDeleteRequest({ userId: session.user.id, role: session.role }, request)
   ) {
     await getDb().delete(requests).where(eq(requests.id, id));
-    revalidatePath("/calendar");
+    revalidatePath("/");
+  revalidatePath("/calendar");
     revalidatePath("/calendar/requests");
     redirect("/calendar/requests");
   }
@@ -142,9 +145,10 @@ export async function answerRequestAction(formData: FormData): Promise<void> {
 
   await getDb()
     .update(requests)
-    .set({ answer, answeredAt: new Date(), updatedAt: new Date() })
-    .where(eq(requests.id, id));
+    .set({ answer, answeredAt: new Date(), updatedAt: new Date(), authorUnread:true, assigneeUnread:false, revision:sql`${requests.revision}+1` })
+    .where(and(eq(requests.id, id),eq(requests.assignedTo,session.user.id)));
 
+  revalidatePath("/");
   revalidatePath("/calendar");
   revalidatePath("/calendar/requests");
   revalidatePath(`/calendar/requests/${id}`);
@@ -165,11 +169,30 @@ export async function completeRequestAction(formData: FormData): Promise<void> {
 
   await getDb()
     .update(requests)
-    .set({ status: "DONE", updatedAt: new Date() })
-    .where(eq(requests.id, id));
+    .set({ status: "DONE", updatedAt: new Date(), authorUnread:true,assigneeUnread:false,revision:sql`${requests.revision}+1` })
+    .where(and(eq(requests.id, id),eq(requests.assignedTo,session.user.id),eq(requests.status,"PENDING")));
 
+  revalidatePath("/");
   revalidatePath("/calendar");
   revalidatePath("/calendar/requests");
   revalidatePath(`/calendar/requests/${id}`);
   redirect("/calendar/requests?view=all");
+}
+
+export async function reopenRequestAction(formData:FormData){
+ const session=await requireSession(),id=String(formData.get("id")??"");
+ const request=await loadRequest(session,id);
+ if(!request||request.assignedTo!==session.user.id)return;
+ await getDb().update(requests).set({status:"PENDING",authorUnread:true,assigneeUnread:false,revision:sql`${requests.revision}+1`,updatedAt:new Date()}).where(and(eq(requests.id,id),eq(requests.assignedTo,session.user.id),eq(requests.status,"DONE")));
+ revalidatePath("/");revalidatePath("/calendar");revalidatePath("/calendar/requests");revalidatePath(`/calendar/requests/${id}`);
+}
+export async function markRequestReadAction(id:string,revision:number) {
+ const session=await requireSession();
+ if(!session.campaign||!isWorldId(id)||!Number.isInteger(revision)||revision<0)return;
+ const db=getDb(),scope=and(eq(requests.id,id),eq(requests.campaignId,session.campaign.id),eq(requests.revision,revision));
+ const [a,b]=await Promise.all([
+ db.update(requests).set({assigneeUnread:false}).where(and(scope,eq(requests.assignedTo,session.user.id),eq(requests.assigneeUnread,true))).returning({id:requests.id}),
+ db.update(requests).set({authorUnread:false}).where(and(scope,eq(requests.createdBy,session.user.id),eq(requests.authorUnread,true))).returning({id:requests.id})
+ ]);
+ if(a.length||b.length){revalidatePath("/");revalidatePath("/calendar");revalidatePath("/calendar/requests");revalidatePath(`/calendar/requests/${id}`);}
 }

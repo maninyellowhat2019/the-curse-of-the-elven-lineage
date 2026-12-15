@@ -11,6 +11,7 @@ import {
   type WorldArticleType,
   type WorldVisibility,
 } from "@/db/schema";
+import { worldPlainText } from "./world-text";
 import { textExcerpt } from "./dates";
 import { canReadWorldVisibility, visibleWorldHierarchy, worldAncestorIds, worldPathFromOptions, WORLD_TREE_ORDER, WORLD_TREE_TYPES } from "./world-meta";
 
@@ -84,7 +85,7 @@ export function worldVisibilityFilter(viewer: Viewer) {
 }
 
 export function worldExcerpt(text: string, max = 180): string {
-  return textExcerpt(text, max);
+  return textExcerpt(worldPlainText(text), max);
 }
 
 const dateFormatter = new Intl.DateTimeFormat("ru-RU", {

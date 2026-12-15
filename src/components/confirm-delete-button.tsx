@@ -1,5 +1,6 @@
 "use client";
 
+import {useFormStatus} from "react-dom";
 import type { ReactNode } from "react";
 
 /** Кнопка удаления внутри form: спрашивает подтверждение и отменяет отправку при отказе. */
@@ -16,9 +17,10 @@ export function ConfirmDeleteButton({
   ariaLabel?: string;
   className?: string;
 }) {
+  const {pending}=useFormStatus();
   return (
     <button
-      type="submit"
+      type="submit" disabled={pending} aria-busy={pending}
       title={title}
       aria-label={ariaLabel}
       onClick={(event) => {

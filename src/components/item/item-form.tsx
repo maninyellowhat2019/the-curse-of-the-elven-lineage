@@ -80,7 +80,7 @@ export function ItemForm({
 
   return (
     <form action={formAction} noValidate className="space-y-4">
-      <input type="hidden" name="payload" value={JSON.stringify(value)} />
+      <input type="hidden" name="payload" value={JSON.stringify({...value,ownerCharacterId:value.ownerCharacterId==="__KEEP__"?"":value.ownerCharacterId,preserveOwner:value.ownerCharacterId==="__KEEP__"})} />
       {itemId ? <input type="hidden" name="id" value={itemId} /> : null}
 
       {state.error ? (

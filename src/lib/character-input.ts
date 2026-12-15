@@ -82,7 +82,7 @@ function asInt(value: unknown, fallback: number, min: number, max: number): numb
 export function emptyCharacterInput(kind: EntityKind = "PC"): CharacterInput {
   return {
     kind,
-    isHidden: false,
+    isHidden: kind === "NPC",
     name: "",
     age: "",
     race: "",

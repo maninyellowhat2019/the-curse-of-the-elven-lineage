@@ -1,3 +1,5 @@
+import { MeetingLinks } from "@/components/calendar/meeting-links";
+import { loadMeetingLinks } from "@/lib/meeting-links";
 import { ChapterLabel, FolioMark } from "@/components/folio";
 import { JournalRule, MeetingDateStamp } from "@/components/folio-journal";
 import type { Metadata } from "next";
@@ -42,6 +44,7 @@ export default async function MeetingPage({
   const [meeting] = await db
     .select({
       id: meetings.id,
+      revision: meetings.revision,
       meetingDate: meetings.meetingDate,
       summary: meetings.summary,
       createdBy: meetings.createdBy,
@@ -81,6 +84,7 @@ export default async function MeetingPage({
     )
     .orderBy(desc(requests.createdAt));
 
+  const linkGroups=await loadMeetingLinks(session.campaign.id,viewer,meeting.id);
   const manageable = canManageMeeting(viewer, meeting);
 
   return (
@@ -153,6 +157,7 @@ export default async function MeetingPage({
           </p>
         )}
       </article>
+      <MeetingLinks groups={linkGroups} id={meeting.id} revision={meeting.revision}/>
 
       <section className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">

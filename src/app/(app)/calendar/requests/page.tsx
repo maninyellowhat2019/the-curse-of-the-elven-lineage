@@ -12,6 +12,8 @@ import {
   formatMeetingDate,
   requestVisibilityFilter,
   textExcerpt,
+  unreadRequestFilter,
+  requestCounts,
 } from "@/lib/calendar";
 import { RequestStatusBadge, RequestVisibilityBadge } from "@/components/calendar/request-badge";
 
@@ -21,6 +23,7 @@ const VIEWS = [
   { key: "inbox", label: "Мне" },
   { key: "mine", label: "Мои" },
   { key: "all", label: "Все" },
+  { key: "unread", label: "Новые" },
 ] as const;
 
 type View = (typeof VIEWS)[number]["key"];
@@ -73,7 +76,9 @@ export default async function RequestsPage({
       .then((rows) => rows.length),
   ]);
 
+  const notifications=await requestCounts(session.campaign.id,session.user.id);
   const counts: Record<View, number> = {
+    unread:notifications.unread,
     inbox: inboxCount,
     mine: mineCount,
     all: allCount,
@@ -83,6 +88,8 @@ export default async function RequestsPage({
 
   if (view === "inbox") {
     conditions.push(eq(requests.assignedTo, session.user.id), eq(requests.status, "PENDING"));
+  } else if(view==="unread"){
+    conditions.push(unreadRequestFilter(session.user.id));
   } else if (view === "mine") {
     conditions.push(eq(requests.createdBy, session.user.id));
   }
@@ -93,6 +100,10 @@ export default async function RequestsPage({
   const rows = await db
     .select({
       id: requests.id,
+      assigneeUnread:requests.assigneeUnread,
+      authorUnread:requests.authorUnread,
+      createdBy:requests.createdBy,
+      assignedTo:requests.assignedTo,
       title: requests.title,
       body: requests.body,
       answer: requests.answer,
@@ -172,7 +183,7 @@ export default async function RequestsPage({
         <div className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-8 text-center">
           <Inbox className="mx-auto size-8 text-muted" />
           <p className="mt-3 text-sm text-muted">
-            {view === "inbox"
+            {view==="unread" ? "Непросмотренных запросов нет." : view === "inbox"
               ? "Активных запросов, назначенных вам, нет."
               : view === "mine"
                 ? "Вы пока не создавали запросов."
@@ -188,6 +199,7 @@ export default async function RequestsPage({
       ) : (
         <div className="space-y-3">
           {rows.map((request) => {
+            const unread=(request.assignedTo===session.user.id&&request.assigneeUnread)||(request.createdBy===session.user.id&&request.authorUnread);
             const excerpt = textExcerpt(request.body);
             const answer = textExcerpt(request.answer, 120);
 
@@ -195,12 +207,13 @@ export default async function RequestsPage({
               <article key={request.id} className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Link
-                    href={`/calendar/requests/${request.id}`}
+                    prefetch={false} href={`/calendar/requests/${request.id}`}
                     className="min-w-0 flex-1 break-words font-serif text-xl font-semibold transition hover:text-accent"
                   >
                     {request.title}
                   </Link>
                   <div className="flex flex-wrap gap-1.5">
+                    {unread&&<span className="rounded-full bg-accent px-2 py-1 text-[11px] text-action-ink">Новое</span>}
                     <RequestStatusBadge status={request.status} />
                     <RequestVisibilityBadge isPublic={request.isPublic} />
                   </div>

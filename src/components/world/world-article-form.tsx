@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useMemo, useState, type ChangeEvent, type ReactNode } from "react";
+import { useActionState, useMemo, useState, useRef, type ChangeEvent, type ReactNode } from "react";
+import { explicitWorldReferences, worldPlainText } from "@/lib/world-text";
 import Link from "next/link";
 import {
   ChevronLeft,
@@ -183,6 +184,11 @@ export function WorldArticleForm({
   preserveParent?: boolean;
   revision?: string;
 }) {
+  const editor=useRef<HTMLTextAreaElement>(null);
+  const [refTarget,setRefTarget]=useState("");
+  const [refText,setRefText]=useState("");
+  const [refQuery,setRefQuery]=useState("");
+  const [refError,setRefError]=useState("");
   const [value, setValue] = useState<WorldArticleInput>(initial);
   const [imageError, setImageError] = useState<string | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
@@ -199,6 +205,20 @@ export function WorldArticleForm({
 
   function update<K extends keyof WorldArticleInput>(key: K, next: WorldArticleInput[K]) {
     setValue((previous) => ({ ...previous, [key]: next }));
+  }
+
+  function insertReference(){
+    const el=editor.current; if(!el)return;
+    const selected=options.articles.find(a=>a.id===refTarget&&a.id!==articleId);
+    const label=(refText||el.value.slice(el.selectionStart,el.selectionEnd)||selected?.title||"").trim();
+    if(!selected||!label||label.length>200||/[\[\]|\r\n]/.test(label)){setRefError("Выберите статью и текст до 200 символов без скобок, вертикальной черты или переносов.");return;}
+    const key=crypto.randomUUID().replace(/-/g,"").slice(0,12);
+    const start=el.selectionStart,end=el.selectionEnd;
+    const marker=`[[${label}|ref-${key}]]`;
+    const body=value.body.slice(0,start)+marker+value.body.slice(end);
+    if(body.length>WORLD_BODY_LIMIT||explicitWorldReferences(body).length>60){setRefError("Превышен лимит текста или 60 ссылок.");return;}
+    setValue(prev=>({...prev,body,inlineLinks:{...Object.fromEntries(Object.entries(prev.inlineLinks??{}).filter(([k])=>explicitWorldReferences(body).some(r=>r.key===k))),[key]:selected.id}}));setRefError("");setRefText("");
+    requestAnimationFrame(()=>{el.focus();el.setSelectionRange(start+marker.length,start+marker.length);});
   }
 
   function toggleId(key: ListKey, id: string) {
@@ -413,6 +433,7 @@ export function WorldArticleForm({
           hint={`До ${WORLD_BODY_LIMIT.toLocaleString("ru-RU")} символов. Названия других статей станут ссылками автоматически.`}
         >
           <textarea
+            ref={editor}
             value={value.body}
             rows={16}
             maxLength={WORLD_BODY_LIMIT}
@@ -421,6 +442,17 @@ export function WorldArticleForm({
             className={`${inputClass} resize-y leading-relaxed`}
           />
         </Field>
+        <div className="space-y-2 rounded-xl border border-line bg-panel-2 p-3">
+          <h3 className="font-medium">Внутренняя ссылка</h3>
+          <p className="text-xs text-muted">Выделите фразу в тексте или задайте отображаемый текст. Ссылка не зависит от названия статьи.</p>
+          <input className={inputClass} aria-label="Поиск статьи для ссылки" placeholder="Поиск статьи" value={refQuery} onChange={e=>setRefQuery(e.target.value)}/>
+          <select className={inputClass} aria-label="Целевая статья" value={refTarget} onChange={e=>setRefTarget(e.target.value)}><option value="">Выберите статью…</option>{options.articles.filter(a=>a.id!==articleId&&(a.id===refTarget||a.title.toLowerCase().includes(refQuery.toLowerCase()))).map(a=><option key={a.id} value={a.id}>{a.title} — {WORLD_TYPE_LABEL[a.type]}</option>)}</select>
+          <input className={inputClass} value={refText} onChange={e=>setRefText(e.target.value)} placeholder="Отображаемый текст (необязательно)" aria-label="Отображаемый текст ссылки" maxLength={200}/>
+          <button type="button" className="rounded-xl border border-accent/40 px-3 py-2 text-sm text-accent" disabled={!refTarget} onClick={insertReference}>Вставить ссылку</button>
+          {refError&&<p role="alert" className="text-sm text-danger-ink">{refError}</p>}
+          {explicitWorldReferences(value.body).map((r,i)=><div key={i} className="flex items-center justify-between gap-2 text-xs"><span className="break-words">{r.label} → {options.articles.find(a=>a.id===value.inlineLinks?.[r.key])?.title??"Недоступная ссылка"}</span><button type="button" className="shrink-0 text-muted underline" onClick={()=>update("body",value.body.slice(0,r.index)+r.label+value.body.slice(r.index+r.raw.length))}>Убрать ссылку</button></div>)}
+          {!!explicitWorldReferences(value.body).length&&<details><summary className="cursor-pointer text-xs text-muted">Предпросмотр текста</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{worldPlainText(value.body)}</p></details>}
+        </div>
       </Section>
 
       {(parentRequired || WORLD_RACE_FIELD_TYPES.has(value.type)) && <Section

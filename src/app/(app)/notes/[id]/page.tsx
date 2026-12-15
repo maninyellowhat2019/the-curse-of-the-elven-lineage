@@ -6,7 +6,10 @@ import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 import { getDb } from "@/db";
-import { notes, users } from "@/db/schema";
+import { createHash } from "node:crypto";
+import { FavoriteButton } from "@/components/note/favorite-button";
+import { NoteBody } from "@/components/note/note-body";
+import { notes, users, noteFavorites } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { canEditNote, formatNoteDateTime, visibleNotesFilter } from "@/lib/notes";
 import { deleteNoteAction, toggleNoteVisibilityAction } from "@/lib/actions/notes";
@@ -34,9 +37,11 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
       createdAt: notes.createdAt,
       updatedAt: notes.updatedAt,
       authorName: users.displayName,
+      favorite: noteFavorites.noteId,
     })
     .from(notes)
     .innerJoin(users, eq(users.id, notes.createdBy))
+    .leftJoin(noteFavorites,and(eq(noteFavorites.noteId,notes.id),eq(noteFavorites.userId,session.user.id)))
     .where(and(eq(notes.id, id), visibleNotesFilter(viewer)))
     .limit(1);
 
@@ -53,6 +58,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
           ← Заметки
         </Link>
 
+        <FavoriteButton id={row.id} favorite={!!row.favorite}/>
         {editable ? (
           <div className="flex flex-wrap gap-2">
             <form action={toggleNoteVisibilityAction}>
@@ -101,7 +107,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
 
         <JournalRule kind="quill" />
         {row.body.trim() ? (
-          <p className="folio-journal-prose whitespace-pre-wrap text-base text-ink">{row.body}</p>
+          <NoteBody body={row.body} id={row.id} editable={editable} version={createHash("sha256").update(row.body).digest("hex")}/>
         ) : (
           <p className="text-sm text-muted">Текст пока не заполнен.</p>
         )}

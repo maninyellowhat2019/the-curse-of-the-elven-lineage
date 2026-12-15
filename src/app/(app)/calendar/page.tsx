@@ -17,6 +17,7 @@ import { meetings, requests, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import {
   canManageMeeting,
+  requestCounts,
   formatCalendarDateTime,
   formatMeetingDate,
   textExcerpt,
@@ -26,7 +27,7 @@ import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 
 export const metadata: Metadata = { title: "Календарь" };
 
-export default async function CalendarPage() {
+export default async function CalendarPage({searchParams}:{searchParams:Promise<{year?:string}>}) {
   const session = await requireSession();
 
   if (!session.campaign) {
@@ -36,7 +37,8 @@ export default async function CalendarPage() {
   const db = getDb();
   const viewer = { userId: session.user.id, role: session.role };
 
-  const rows = await db
+  const {year:requestedYear}=await searchParams;
+  const allRows = await db
     .select({
       id: meetings.id,
       meetingDate: meetings.meetingDate,
@@ -50,6 +52,10 @@ export default async function CalendarPage() {
     .where(eq(meetings.campaignId, session.campaign.id))
     .orderBy(desc(meetings.meetingDate), desc(meetings.createdAt));
 
+  const years=[...new Set(allRows.map(r=>r.meetingDate.slice(0,4)))];
+  const year=years.includes(requestedYear??"")?requestedYear:"";
+  const rows=year?allRows.filter(r=>r.meetingDate.startsWith(year)):allRows;
+  const counts=await requestCounts(session.campaign.id,session.user.id);
   const inbox = await db
     .select({ id: requests.id })
     .from(requests)
@@ -99,7 +105,7 @@ export default async function CalendarPage() {
               ) : null}
             </span>
             <span className="mt-0.5 block text-xs text-muted">
-              Активные запросы, адресованные вам
+              Активные запросы, адресованные вам · новых: {counts.unread}
             </span>
           </span>
           <ArrowRight className="size-4 shrink-0 text-muted" />
@@ -130,6 +136,9 @@ export default async function CalendarPage() {
         <span className="text-xs tabular-nums text-muted">Записей: {rows.length}</span>
       </div>
 
+      <form action="/calendar" className="flex items-center flex-wrap gap-2">
+        <select name="year" aria-label="Год встречи" defaultValue={year} className="rounded-xl border border-line bg-panel-2 px-3 py-2"><option value="">Все годы</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select><button className="rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm">Показать</button>{year&&<Link href="/calendar" className="text-sm text-accent">Сбросить</Link>}
+      </form>
       {rows.length === 0 ? (
         <div className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-8 text-center">
           <CalendarDays className="mx-auto size-8 text-muted" />

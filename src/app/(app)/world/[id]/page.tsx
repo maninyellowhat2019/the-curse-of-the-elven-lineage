@@ -95,6 +95,7 @@ export default async function WorldArticlePage({
       title: worldArticles.title,
       summary: worldArticles.summary,
       body: worldArticles.body,
+      inlineLinks:worldArticles.inlineLinks,
       visibility: worldArticles.visibility,
       raceId: worldArticles.raceId,
       images: worldArticles.images,
@@ -254,7 +255,7 @@ export default async function WorldArticlePage({
         {images.length > 0 && <WorldGallery images={images} title={article.title} />}
 
         <div className="mt-5 border-t border-line pt-4">
-          <WorldArticleBody body={article.body} titles={titles} selfId={article.id} />
+          <WorldArticleBody body={article.body} links={article.inlineLinks} titles={titles} selfId={article.id} />
         </div>
 
         {tags.length > 0 ? (

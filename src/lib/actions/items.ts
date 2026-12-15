@@ -98,7 +98,8 @@ export async function updateItemAction(
 ): Promise<ItemActionState> {
   const session = await requireSession();
   const id = String(formData.get("id") ?? "");
-  const parsed = parseItemInput(readPayload(formData));
+  const raw=readPayload(formData);
+  const parsed = parseItemInput(raw);
 
   if (!parsed.ok) {
     return { error: parsed.error };
@@ -115,9 +116,10 @@ export async function updateItemAction(
     return { error: "Нет прав на редактирование этого предмета." };
   }
 
+  const keepOwner=(raw as {preserveOwner?:unknown})?.preserveOwner===true&&!parsed.value.ownerCharacterId;
   const ownerProblem = await ownerError(
     session,
-    parsed.value.ownerCharacterId,
+    keepOwner?existing.ownerCharacterId??"":parsed.value.ownerCharacterId,
     existing.ownerCharacterId,
   );
 
@@ -129,7 +131,7 @@ export async function updateItemAction(
     .update(items)
     .set({
       ...parsed.value,
-      ownerCharacterId: parsed.value.ownerCharacterId || null,
+      ownerCharacterId: keepOwner?existing.ownerCharacterId:parsed.value.ownerCharacterId || null,
       updatedAt: new Date(),
     })
     .where(eq(items.id, id));

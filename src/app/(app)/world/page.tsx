@@ -205,7 +205,7 @@ export default async function WorldPage({
       type: worldArticles.type,
       visibility: worldArticles.visibility,
       summary: worldArticles.summary,
-      bodyExcerpt: sql<string>`left(${worldArticles.body}, 400)`,
+      bodyExcerpt: sql<string>`left(regexp_replace(${worldArticles.body}, ${String.raw`\[\[([^\[\]|]+)\|ref-[a-f0-9]{12}\]\]`}, ${String.raw`\1`}, 'g'), 400)`,
       coverUrl: worldArticles.coverUrl,
       raceId: worldArticles.raceId,
       parentId: worldArticles.parentId,

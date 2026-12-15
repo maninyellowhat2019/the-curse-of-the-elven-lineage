@@ -7,11 +7,13 @@ import { characters } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { canSeePrivateSheet, canViewCharacter, isCharacterOwner } from "@/lib/characters";
 import { CharacterSheet } from "@/components/character/character-sheet";
+import { PendingButton } from "@/components/pending-button";
+import { setActiveCharacterAction, duplicateCharacterAction } from "@/lib/actions/characters";
 import { Pencil } from "lucide-react";
 
 export const metadata: Metadata = { title: "Персонаж" };
 
-export default async function CharacterPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CharacterPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{error?:string}> }) {
   const session = await requireSession();
 
   if (!session.campaign) {
@@ -31,6 +33,7 @@ export default async function CharacterPage({ params }: { params: Promise<{ id: 
     notFound();
   }
 
+  const {error} = await searchParams;
   const isOwner = isCharacterOwner(viewer, character);
 
   return (
@@ -51,6 +54,11 @@ export default async function CharacterPage({ params }: { params: Promise<{ id: 
         ) : null}
       </div>
 
+      {error==="duplicate" && <p role="alert" className="text-danger-ink">Не удалось создать копию. Проверьте лимит в 5 персонажей.</p>}
+      {isOwner && <div className="flex flex-wrap gap-2">
+        {character.kind==="PC" && <form action={setActiveCharacterAction}><input type="hidden" name="id" value={character.id}/><PendingButton className="rounded-xl border border-line bg-panel px-3 py-2 text-sm">{character.isActive?"★ Активный — снять выбор":"☆ Сделать активным"}</PendingButton></form>}
+        <form action={duplicateCharacterAction}><input type="hidden" name="id" value={character.id}/><PendingButton className="rounded-xl border border-line bg-panel px-3 py-2 text-sm">Создать копию</PendingButton></form>
+      </div>}
       <CharacterSheet
         character={character}
         isOwner={isOwner}

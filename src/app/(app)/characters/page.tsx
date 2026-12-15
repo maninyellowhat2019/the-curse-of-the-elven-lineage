@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Персонажи" };
 export default async function CharactersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; q?:string; mine?:string }>;
 }) {
   const session = await requireSession();
 
@@ -23,9 +23,10 @@ export default async function CharactersPage({
     return <p className="text-sm text-muted">Кампания не найдена.</p>;
   }
 
-  const { tab } = await searchParams;
+  const { tab, q, mine } = await searchParams;
   const activeTab = tab === "npc" ? "npc" : "pc";
 
+  const query = typeof q==="string"?q.trim().slice(0,80):"";
   const rows = await getDb()
     .select({
       id: characters.id,
@@ -38,6 +39,7 @@ export default async function CharactersPage({
       isHidden: characters.isHidden,
       portraitUrl: characters.portraitUrl,
       ownerId: characters.ownerId,
+      isActive: characters.isActive,
       ownerName: users.displayName,
     })
     .from(characters)
@@ -52,7 +54,7 @@ export default async function CharactersPage({
 
   const personal = rows.filter((row) => row.kind === "PC");
   const npc = rows.filter((row) => row.kind === "NPC");
-  const visible = activeTab === "npc" ? npc : personal;
+  const visible = (activeTab === "npc" ? npc : personal).filter(row=>(mine!=="1"||row.ownerId===session.user.id)&&(!query||row.name.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru"))));
 
   const tabs = [
     { key: "pc", label: "Личные персонажи", count: personal.length },
@@ -107,10 +109,17 @@ export default async function CharactersPage({
         ))}
       </div>
 
+      <form action="/characters" className="flex flex-wrap gap-2 rounded-xl border border-line bg-panel p-3">
+        <input type="hidden" name="tab" value={activeTab}/>
+        <input name="q" type="search" defaultValue={query} placeholder="Поиск по имени" aria-label="Поиск по имени" className="min-w-0 flex-1 rounded-xl border border-line bg-panel-2 px-3 py-2"/>
+        <label className="flex items-center gap-2 text-sm"><input name="mine" value="1" type="checkbox" defaultChecked={mine==="1"}/> Только мои</label>
+        <button className="rounded-xl border border-line bg-panel-2 px-3 py-2">Найти</button>
+        {(query||mine==="1")&&<Link href={`/characters?tab=${activeTab}`} className="self-center text-sm text-accent">Сбросить</Link>}
+      </form>
       {visible.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
           <p className="text-sm text-muted">
-            {activeTab === "npc" ? "NPC пока нет." : "Здесь появятся ваши персонажи."}
+            {query||mine==="1" ? "Персонажи не найдены." : activeTab === "npc" ? "NPC пока нет." : "Здесь появятся ваши персонажи."}
           </p>
           <Link
             href={activeTab === "npc" ? "/characters/new?kind=npc" : "/characters/new"}
@@ -141,7 +150,7 @@ export default async function CharactersPage({
 
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 font-serif text-lg font-semibold">
-                    <span className="truncate">{item.name}</span>
+                    <span className="truncate">{item.name}{item.isActive && item.ownerId===session.user.id?" ★":""}</span>
                     {item.isHidden ? <EyeOff className="size-3.5 shrink-0 text-muted" /> : null}
                   </p>
                   <p className="truncate text-sm text-muted">
