@@ -204,7 +204,11 @@ export async function executeImport(sql,content,options={}) {
     }
     for (const e of plan.world.filter(e=>e.status==='new')) {
       const w=e.row,{body,inline}=links.worldBodies.get(e.id);
-      await tx`insert into public.world_articles (id,campaign_id,created_by,type,title,summary,body,visibility,parent_id,race_id,cover_url,images,inline_links) values (${e.id},${campaign.id},${author.id},${w.type},${w.title},${w.summary},${body},${result.visibility},null,null,${w.images[0]??''},${JSON.stringify(w.images)}::jsonb,${JSON.stringify(inline)}::jsonb)`;
+      // Bind JSON strings as text. A jsonb parameter can be JSON-encoded again
+      // by the standalone postgres client, turning arrays and maps into strings.
+      const [saved]=await tx`insert into public.world_articles (id,campaign_id,created_by,type,title,summary,body,visibility,parent_id,race_id,cover_url,images,inline_links) values (${e.id},${campaign.id},${author.id},${w.type},${w.title},${w.summary},${body},${result.visibility},null,null,${w.images[0]??''},${JSON.stringify(w.images)}::text::jsonb,${JSON.stringify(inline)}::text::jsonb)
+        returning jsonb_typeof(images) as gallery_type, jsonb_typeof(inline_links) as links_type`;
+      ensure(saved?.gallery_type==='array' && saved?.links_type==='object','Некорректный формат галереи или ссылок. Импорт отменён.');
     }
     for (const l of links.meetingWorld) await tx`insert into public.meeting_world_links (meeting_id,article_id) values (${l.meeting},${l.target}) on conflict do nothing`;
     for (const l of links.meetingItems) await tx`insert into public.meeting_item_links (meeting_id,item_id) values (${l.meeting},${l.target}) on conflict do nothing`;
