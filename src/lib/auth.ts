@@ -1,3 +1,4 @@
+import {timedRead} from "@/lib/performance";
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { cache } from "react";
@@ -72,7 +73,6 @@ export type Session = {
     id: string;
     email: string;
     displayName: string;
-    avatarUrl: string | null;
   };
   campaign: { id: string; name: string } | null;
   role: Role;
@@ -87,12 +87,11 @@ export const getSession = cache(async (): Promise<Session | null> => {
     return null;
   }
 
-  const rows = await getDb()
+  const rows = await timedRead("auth.session",getDb()
     .select({
       id: users.id,
       email: users.email,
       displayName: users.displayName,
-      avatarUrl: users.avatarUrl,
       role: memberships.role,
       campaignId: campaigns.id,
       campaignName: campaigns.name,
@@ -102,7 +101,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
     .leftJoin(memberships, eq(memberships.userId, users.id))
     .leftJoin(campaigns, eq(campaigns.id, memberships.campaignId))
     .where(and(eq(sessions.id, hashToken(token)), gt(sessions.expiresAt, new Date())))
-    .limit(1);
+    .limit(1));
 
   const row = rows[0];
 
@@ -115,7 +114,6 @@ export const getSession = cache(async (): Promise<Session | null> => {
       id: row.id,
       email: row.email,
       displayName: row.displayName,
-      avatarUrl: row.avatarUrl,
     },
     campaign:
       row.campaignId && row.campaignName

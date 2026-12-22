@@ -1,8 +1,10 @@
+import {ActionProgress} from "@/components/navigation-progress";
+import { galleryUrls } from "@/lib/media-url";
 import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { notFound } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { worldArticles } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
@@ -38,7 +40,7 @@ export default async function EditWorldArticlePage({
   const campaignId = session.campaign.id;
 
   const [article] = await worldRead("edit.record", () => getDb()
-    .select()
+    .select({...getTableColumns(worldArticles),coverUrl:sql<string>`''`,images:sql<string[]>`'[]'::jsonb`,imageCount:sql<number>`jsonb_array_length(${worldArticles.images})`})
     .from(worldArticles)
     .where(
       and(
@@ -54,11 +56,10 @@ export default async function EditWorldArticlePage({
   }
 
   const canDelete = canDeleteWorldArticle(viewer, article);
-  const options = await loadWorldFormOptions(campaignId, viewer);
-  const links = await loadWorldArticleLinks(campaignId, viewer, id, canDelete);
+  const [options,links]=await Promise.all([loadWorldFormOptions(campaignId,viewer),loadWorldArticleLinks(campaignId,viewer,id,canDelete)]);
   const relationRows = links.relations.filter((row) => row.sourceId === id);
   const { articles } = options;
-  const initial = worldArticleToInput(article);
+  const initial = worldArticleToInput({...article,images:galleryUrls(id,article.imageCount,article.updatedAt)});
   // Do not put hidden parent/race identifiers into the form or RSC payload.
   const visibleArticleIds = new Set(articles.map((row) => row.id));
   initial.inlineLinks=Object.fromEntries(Object.entries(article.inlineLinks).filter(([,target])=>visibleArticleIds.has(target)));
@@ -104,7 +105,7 @@ export default async function EditWorldArticlePage({
       {canDelete && <section className="rounded border border-line bg-panel p-4">
         <h2 className="font-serif text-xl font-semibold">Удаление статьи</h2>
         {hasChildren ? <><button type="button" disabled className="mt-2 rounded border border-danger/30 px-3 py-2 text-sm text-danger-ink opacity-60">Удалить статью</button><p className="mt-2 text-sm text-muted">Сначала удалите или перенесите дочерние статьи.</p></> :
-          <form action={deleteWorldArticleAction} className="mt-3"><input type="hidden" name="id" value={id} /><ConfirmDeleteButton message="Удалить статью? Действие необратимо." className="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink">Удалить статью</ConfirmDeleteButton></form>}
+          <form action={deleteWorldArticleAction} className="mt-3"><ActionProgress/><input type="hidden" name="id" value={id} /><ConfirmDeleteButton message="Удалить статью? Действие необратимо." className="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink">Удалить статью</ConfirmDeleteButton></form>}
       </section>}
     </div>
   );

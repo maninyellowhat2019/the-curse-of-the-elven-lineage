@@ -1,6 +1,8 @@
+import {ActionProgress} from "@/components/navigation-progress";
+import { mediaUrl } from "@/lib/media-url";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { eq } from "drizzle-orm";
+import Link from "@/components/navigation-progress";
+import { eq, getTableColumns, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { items } from "@/db/schema";
@@ -21,7 +23,7 @@ export default async function EditItemPage({ params }: { params: Promise<{ id: s
   }
 
   const { id } = await params;
-  const [item] = await getDb().select().from(items).where(eq(items.id, id)).limit(1);
+  const [item] = await getDb().select({...getTableColumns(items),portraitUrl:sql<string>`case when ${items.portraitUrl} <> '' then 'present' else '' end`}).from(items).where(eq(items.id, id)).limit(1);
 
   if (!item || item.campaignId !== session.campaign.id) {
     notFound();
@@ -46,13 +48,13 @@ export default async function EditItemPage({ params }: { params: Promise<{ id: s
       </div>
 
       <ItemForm
-        initial={{...itemToInput(item),ownerCharacterId:item.ownerCharacterId&&!characterOptions.some(c=>c.id===item.ownerCharacterId)?"__KEEP__":item.ownerCharacterId??""}}
+        initial={{...itemToInput({...item,portraitUrl:item.portraitUrl?mediaUrl("items",item.id,0,"full",item.updatedAt):""}),ownerCharacterId:item.ownerCharacterId&&!characterOptions.some(c=>c.id===item.ownerCharacterId)?"__KEEP__":item.ownerCharacterId??""}}
         mode="edit"
         itemId={item.id}
         characterOptions={characterOptions}
       />
 
-      <form action={deleteItemAction} className="rounded-2xl border border-line bg-panel p-4">
+      <form action={deleteItemAction} className="rounded-2xl border border-line bg-panel p-4"><ActionProgress/>
         <p className="text-sm font-medium">Удалить предмет</p>
         <p className="mt-1 text-sm text-muted">Карточка будет удалена без возможности восстановления.</p>
         <input type="hidden" name="id" value={item.id} />

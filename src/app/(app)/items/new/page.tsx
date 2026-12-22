@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { requireSession } from "@/lib/auth";
 import { emptyItemInput } from "@/lib/item-input";
 import { loadCharacterOptions } from "@/lib/items";

@@ -1,6 +1,7 @@
+import {ActionProgress} from "@/components/navigation-progress";
 import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { and, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
@@ -64,7 +65,7 @@ export default async function EditMeetingPage({
       />
 
       {manageable ? (
-        <form action={deleteMeetingAction} className="folio-frame rounded-2xl border border-danger/40 bg-panel p-4 sm:p-5">
+        <form action={deleteMeetingAction} className="folio-frame rounded-2xl border border-danger/40 bg-panel p-4 sm:p-5"><ActionProgress/>
           <p className="text-sm font-medium">Удалить встречу</p>
           <p className="mt-1 text-sm text-muted">
             Удалить можно только встречу без запросов. Запись исчезнет без возможности

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { ChevronRight } from "lucide-react";
 import type { WorldTreeNode } from "@/lib/world";
 import { WorldTypeIcon } from "./world-badge";

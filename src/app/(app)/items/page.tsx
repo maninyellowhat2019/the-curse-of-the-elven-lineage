@@ -1,6 +1,12 @@
+import {timedRead} from "@/lib/performance";
+import {Pagination} from "@/components/pagination";
+import {PAGE_SIZE,pageNumber} from "@/lib/pagination";
+import {FilterForm,FilterButton} from "@/components/filter-form";
+import {ActionProgress} from "@/components/navigation-progress";
+import { mediaUrl } from "@/lib/media-url";
 import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { and, asc, desc, eq, ilike, or, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -32,7 +38,7 @@ function escapeLike(value: string): string {
 export default async function ItemsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; kind?: string; rarity?: string; owner?:string; sort?:string }>;
+  searchParams: Promise<{ q?: string; kind?: string; rarity?: string; owner?:string; sort?:string; page?:string }>;
 }) {
   const session = await requireSession();
 
@@ -41,6 +47,7 @@ export default async function ItemsPage({
   }
 
   const params = await searchParams;
+  const page=pageNumber(params.page);
   const query = (typeof params.q==="string"?params.q:"").trim().slice(0, 80);
   const kind = ITEM_KINDS.some((entry) => entry.key === params.kind) ? (params.kind as ItemKind) : null;
   const rarity = ITEM_RARITIES.some((entry) => entry.key === params.rarity)
@@ -48,8 +55,8 @@ export default async function ItemsPage({
     : null;
 
   const viewer = { userId: session.user.id, role: session.role };
-  const owners=await loadCharacterOptions(session.campaign.id,viewer);
-  const owner= params.owner==="mine"||params.owner==="none"||owners.some(o=>o.id===params.owner)?params.owner:"";
+  const ownerOptions=loadCharacterOptions(session.campaign.id,viewer);
+  const owner=params.owner==="mine"||params.owner==="none"?params.owner:params.owner&&(await ownerOptions).some(o=>o.id===params.owner)?params.owner:"";
   const sort=["name","rarity","price","updated"].includes(params.sort??"")?params.sort:"name";
   const conditions: SQL[] = [eq(items.campaignId, session.campaign.id)];
 
@@ -80,13 +87,14 @@ export default async function ItemsPage({
   else if(owner==="none") conditions.push(isNull(items.ownerCharacterId));
   else if(owner) conditions.push(eq(items.ownerCharacterId,owner));
   const order = sort==="updated"?desc(items.updatedAt):sort==="price"?desc(sql`${items.priceAmount} * case ${items.priceCoin} when 'pp' then 1000 when 'gp' then 100 when 'ep' then 50 when 'sp' then 10 else 1 end`):sort==="rarity"?desc(sql`case ${items.rarity} when 'artifact' then 6 when 'legendary' then 5 when 'veryRare' then 4 when 'rare' then 3 when 'uncommon' then 2 when 'common' then 1 else 0 end`):asc(items.name);
-  const rows = await getDb()
+  const rowsPromise=timedRead("items.list",getDb()
     .select({
       id: items.id,
       name: items.name,
       kind: items.kind,
       rarity: items.rarity,
-      portraitUrl: items.portraitUrl,
+      hasPortrait: sql<boolean>`${items.portraitUrl} <> ''`,
+      updatedAt: items.updatedAt,
       ownerCharacterId: items.ownerCharacterId,
       ownerName: characters.name,
       ownerId: characters.ownerId,
@@ -99,7 +107,9 @@ export default async function ItemsPage({
     .from(items)
     .leftJoin(characters, and(eq(items.ownerCharacterId, characters.id),eq(characters.campaignId,session.campaign.id),or(eq(characters.isHidden,false),eq(characters.ownerId,session.user.id))))
     .where(and(...conditions))
-    .orderBy(order,asc(items.name),asc(items.id));
+    .orderBy(order,asc(items.name),asc(items.id)).limit(PAGE_SIZE+1).offset((page-1)*PAGE_SIZE));
+  const [owners,results]=await Promise.all([ownerOptions,rowsPromise]);
+  const hasNext=results.length>PAGE_SIZE,rows=results.slice(0,PAGE_SIZE);
 
   const filtersActive = Boolean(query || kind || rarity || owner || sort!=="name");
 
@@ -121,7 +131,7 @@ export default async function ItemsPage({
         </Link>
       </div>
 
-      <form action="/items" className="folio-frame rounded-2xl border border-line bg-panel p-3 sm:p-4">
+      <FilterForm key={JSON.stringify([query,kind,rarity,owner,sort])} action="/items" className="folio-frame rounded-2xl border border-line bg-panel p-3 sm:p-4">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           <input
             type="search"
@@ -154,13 +164,13 @@ export default async function ItemsPage({
             {owners.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
           <select name="sort" defaultValue={sort} className={inputClass} aria-label="Сортировка"><option value="name">По названию</option><option value="rarity">По редкости</option><option value="price">По цене (дорогие сверху)</option><option value="updated">По обновлению</option></select>
-          <button
+          <FilterButton
             type="submit"
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-panel-2 px-4 py-2 text-sm text-ink transition hover:border-accent/40"
           >
             <Search className="size-4" />
             Найти
-          </button>
+          </FilterButton>
         </div>
 
         {filtersActive ? (
@@ -172,7 +182,7 @@ export default async function ItemsPage({
             Сбросить фильтры
           </Link>
         ) : null}
-      </form>
+      </FilterForm>
 
       {rows.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
@@ -211,8 +221,8 @@ export default async function ItemsPage({
                   }`}
                 >
                   <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-accent/30 bg-panel-2">
-                    {item.portraitUrl ? (
-                      <img src={item.portraitUrl} alt={item.name} className="size-full object-cover" />
+                    {item.hasPortrait ? (
+                      <img src={mediaUrl("items",item.id,0,"thumb",item.updatedAt)} loading="lazy" decoding="async" alt={item.name} className="size-full object-cover" />
                     ) : (
                       <ItemKindIcon kind={item.kind} className="size-6 text-accent" />
                     )}
@@ -241,7 +251,7 @@ export default async function ItemsPage({
                       <Pencil className="size-4" />
                     </Link>
 
-                    <form action={deleteItemAction}>
+                    <form action={deleteItemAction}><ActionProgress/>
                       <input type="hidden" name="id" value={item.id} />
                       <ConfirmDeleteButton
                         message="Удалить предмет? Действие необратимо."
@@ -259,6 +269,7 @@ export default async function ItemsPage({
           })}
         </div>
       )}
+      <Pagination path="/items" filters={{q:query,kind,rarity,owner,sort}} page={page} hasNext={hasNext}/>
     </div>
   );
 }

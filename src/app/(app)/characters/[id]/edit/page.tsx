@@ -1,6 +1,8 @@
+import {ActionProgress} from "@/components/navigation-progress";
+import { mediaUrl } from "@/lib/media-url";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { eq } from "drizzle-orm";
+import Link from "@/components/navigation-progress";
+import { eq, getTableColumns, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { characters } from "@/db/schema";
@@ -21,7 +23,7 @@ export default async function EditCharacterPage({ params }: { params: Promise<{ 
   }
 
   const { id } = await params;
-  const [character] = await getDb().select().from(characters).where(eq(characters.id, id)).limit(1);
+  const [character] = await getDb().select({...getTableColumns(characters),portraitUrl:sql<string>`case when ${characters.portraitUrl} <> '' then 'present' else '' end`}).from(characters).where(eq(characters.id, id)).limit(1);
 
   if (!character || character.campaignId !== session.campaign.id) {
     notFound();
@@ -41,14 +43,14 @@ export default async function EditCharacterPage({ params }: { params: Promise<{ 
       </div>
 
       <CharacterForm
-        initial={characterToInput(character)}
+        initial={characterToInput({...character,portraitUrl:character.portraitUrl?mediaUrl("characters",character.id,0,"full",character.updatedAt):""})}
         mode="edit"
         characterId={character.id}
         revision={character.revision}
         canChooseKind={false}
       />
 
-      <form action={deleteCharacterAction} className="rounded-2xl border border-line bg-panel p-4">
+      <form action={deleteCharacterAction} className="rounded-2xl border border-line bg-panel p-4"><ActionProgress/>
         <p className="text-sm font-medium">Удалить персонажа</p>
         <p className="mt-1 text-sm text-muted">
           Лист, заметки и история будут удалены без возможности восстановления.

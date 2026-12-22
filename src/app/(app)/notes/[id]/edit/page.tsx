@@ -1,6 +1,7 @@
+import {ActionProgress} from "@/components/navigation-progress";
 import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -45,7 +46,7 @@ export default async function EditNotePage({ params }: { params: Promise<{ id: s
 
       <NoteForm initial={noteToInput(note)} mode="edit" noteId={note.id} />
 
-      <form action={deleteNoteAction} className="folio-frame rounded-2xl border border-danger/40 bg-panel p-4 sm:p-5">
+      <form action={deleteNoteAction} className="folio-frame rounded-2xl border border-danger/40 bg-panel p-4 sm:p-5"><ActionProgress/>
         <p className="text-sm font-medium">Удалить заметку</p>
         <p className="mt-1 text-sm text-muted">Заметка будет удалена без возможности восстановления.</p>
         <input type="hidden" name="id" value={note.id} />

@@ -1,4 +1,6 @@
 "use client";
+import {ActionProgress} from "@/components/navigation-progress";
+
 import {useActionState,useState} from "react";
 import {playCharacterAction} from "@/lib/actions/characters";
 import type {Character} from "@/db/schema";
@@ -22,7 +24,7 @@ export function PlayPanel({c}:{c:PlayView}) {
   function button(op:string,label:string,disabled=false){return <button className={btn} name="op" value={op} disabled={pending||disabled}>{label}</button>}
   return <section className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5 space-y-4">
     <h2 className="folio-section-title font-serif text-xl font-semibold">Быстрые действия</h2>
-    <form noValidate action={action} className="space-y-4">
+    <form noValidate action={action} className="space-y-4"><ActionProgress/>
       <input type="hidden" name="id" value={c.id}/><input type="hidden" name="revision" value={c.revision}/>
       {state.error && <p role="alert" className="rounded-xl bg-danger/10 p-3 text-danger-ink">{state.error}</p>}
       {pending && <p role="status" className="text-sm text-muted">Сохраняем…</p>}

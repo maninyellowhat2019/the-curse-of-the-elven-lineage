@@ -1,7 +1,9 @@
+import {PendingButton} from "@/components/pending-button";
+import {ActionProgress} from "@/components/navigation-progress";
 import { ChapterLabel } from "@/components/folio";
 import { JournalRule, NoteSeal } from "@/components/folio-journal";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
@@ -61,15 +63,15 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
         <FavoriteButton id={row.id} favorite={!!row.favorite}/>
         {editable ? (
           <div className="flex flex-wrap gap-2">
-            <form action={toggleNoteVisibilityAction}>
+            <form action={toggleNoteVisibilityAction}><ActionProgress/>
               <input type="hidden" name="id" value={row.id} />
-              <button
+              <PendingButton
                 type="submit"
                 className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink transition hover:border-accent/40"
               >
                 {row.isPublic ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 {row.isPublic ? "Сделать личной" : "Сделать публичной"}
-              </button>
+              </PendingButton>
             </form>
 
             <Link
@@ -80,7 +82,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
               Редактировать
             </Link>
 
-            <form action={deleteNoteAction}>
+            <form action={deleteNoteAction}><ActionProgress/>
               <input type="hidden" name="id" value={row.id} />
               <ConfirmDeleteButton
                 message="Удалить заметку? Действие необратимо."

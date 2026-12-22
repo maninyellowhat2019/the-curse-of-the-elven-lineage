@@ -1,7 +1,9 @@
 "use client";
+import {ActionProgress} from "@/components/navigation-progress";
+
 
 import { useActionState, useState, useRef } from "react";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { Globe, Lock } from "lucide-react";
 import { createNoteAction, updateNoteAction, type NoteActionState } from "@/lib/actions/notes";
 import { NOTE_BODY_LIMIT, NOTE_TITLE_LIMIT, type NoteInput } from "@/lib/note-input";
@@ -49,7 +51,7 @@ export function NoteForm({
     if(next.length<=NOTE_BODY_LIMIT){update("body",next);requestAnimationFrame(()=>{input.focus();input.setSelectionRange(a+prefix.length,a+prefix.length+selection.length);});}
   }
   return (
-    <form action={formAction} noValidate className="space-y-4">
+    <form action={formAction} noValidate className="space-y-4"><ActionProgress/>
       <input type="hidden" name="payload" value={JSON.stringify(value)} />
       {noteId ? <input type="hidden" name="id" value={noteId} /> : null}
 

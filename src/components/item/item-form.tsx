@@ -1,7 +1,9 @@
 "use client";
+import {ActionProgress} from "@/components/navigation-progress";
+
 
 import { useActionState, useState, type ChangeEvent, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { Camera, ImagePlus, X } from "lucide-react";
 import { createItemAction, updateItemAction, type ItemActionState } from "@/lib/actions/items";
 import { emptyItemInput, type ItemInput } from "@/lib/item-input";
@@ -79,8 +81,8 @@ export function ItemForm({
   }
 
   return (
-    <form action={formAction} noValidate className="space-y-4">
-      <input type="hidden" name="payload" value={JSON.stringify({...value,ownerCharacterId:value.ownerCharacterId==="__KEEP__"?"":value.ownerCharacterId,preserveOwner:value.ownerCharacterId==="__KEEP__"})} />
+    <form action={formAction} noValidate className="space-y-4"><ActionProgress/>
+      <input type="hidden" name="payload" value={JSON.stringify({...value,portraitUrl:mode==="edit"&&value.portraitUrl===initial.portraitUrl?"":value.portraitUrl,preservePortrait:mode==="edit"&&value.portraitUrl===initial.portraitUrl,ownerCharacterId:value.ownerCharacterId==="__KEEP__"?"":value.ownerCharacterId,preserveOwner:value.ownerCharacterId==="__KEEP__"})} />
       {itemId ? <input type="hidden" name="id" value={itemId} /> : null}
 
       {state.error ? (

@@ -1,0 +1,10 @@
+export type MediaConfig = {url:string;key:string};
+export function storageConfig(env?:NodeJS.ProcessEnv):MediaConfig|null;
+export function digest(bytes:string|Buffer):string;
+export function parseReference(value:string,campaignId:string):{original:string;thumb:string;mime:string}|null;
+export function decodeImage(value:string):Buffer;
+export function inspectImage(value:string):Promise<{bytes:Buffer;format:string;mime:string}>;
+export function thumbnail(bytes:Buffer):Promise<Buffer>;
+export function getStored(config:MediaConfig,path:string):Promise<Response>;
+export function storeImage(value:string,campaignId:string,config?:MediaConfig|null):Promise<string>;
+export function assertPrivateBucket(config:MediaConfig):Promise<void>;

@@ -1,7 +1,9 @@
 "use client";
+import {ActionProgress} from "@/components/navigation-progress";
+
 
 import { useActionState, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { createMeetingAction, updateMeetingAction, type MeetingActionState } from "@/lib/actions/meetings";
 import { MEETING_SUMMARY_LIMIT, type MeetingInput } from "@/lib/meeting-input";
 import { FolioMark } from "@/components/folio";
@@ -54,7 +56,7 @@ export function MeetingForm({
   }
 
   return (
-    <form action={formAction} noValidate className="space-y-4">
+    <form action={formAction} noValidate className="space-y-4"><ActionProgress/>
       <input type="hidden" name="payload" value={JSON.stringify(value)} />
       {meetingId ? <><input type="hidden" name="id" value={meetingId} /><input type="hidden" name="revision" value={revision ?? ""} /></> : null}
 

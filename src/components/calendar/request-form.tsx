@@ -1,7 +1,9 @@
 "use client";
+import {ActionProgress} from "@/components/navigation-progress";
+
 
 import { useActionState, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { Globe, Lock } from "lucide-react";
 import { createRequestAction, type RequestActionState } from "@/lib/actions/requests";
 import {
@@ -57,7 +59,7 @@ export function RequestForm({
   }
 
   return (
-    <form action={formAction} noValidate className="space-y-4">
+    <form action={formAction} noValidate className="space-y-4"><ActionProgress/>
       <input type="hidden" name="payload" value={JSON.stringify(value)} />
 
       {state.error ? (

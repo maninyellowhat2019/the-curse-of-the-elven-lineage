@@ -1,8 +1,13 @@
+import {timedRead} from "@/lib/performance";
+import {Pagination} from "@/components/pagination";
+import {PAGE_SIZE,pageNumber} from "@/lib/pagination";
+import {FilterForm,FilterButton} from "@/components/filter-form";
+import {ActionProgress} from "@/components/navigation-progress";
 import { ChapterLabel, FolioMark } from "@/components/folio";
 import { MeetingDateStamp } from "@/components/folio-journal";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { and, desc, eq } from "drizzle-orm";
+import Link from "@/components/navigation-progress";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   ArrowRight,
   CalendarDays,
@@ -27,7 +32,7 @@ import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 
 export const metadata: Metadata = { title: "Календарь" };
 
-export default async function CalendarPage({searchParams}:{searchParams:Promise<{year?:string}>}) {
+export default async function CalendarPage({searchParams}:{searchParams:Promise<{year?:string;page?:string}>}) {
   const session = await requireSession();
 
   if (!session.campaign) {
@@ -37,35 +42,28 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
   const db = getDb();
   const viewer = { userId: session.user.id, role: session.role };
 
-  const {year:requestedYear}=await searchParams;
-  const allRows = await db
+  const {year:requestedYear,page:requestedPage}=await searchParams;
+  const page=pageNumber(requestedPage);
+  const year=typeof requestedYear==="string"&&/^\d{4}$/.test(requestedYear)?requestedYear:"";
+  const scope=eq(meetings.campaignId,session.campaign.id);
+  const yearsPromise=db.selectDistinct({year:sql<string>`left(${meetings.meetingDate}::text,4)`}).from(meetings).where(scope).orderBy(sql`left(${meetings.meetingDate}::text,4) desc`);
+  const countPromise=requestCounts(session.campaign.id,session.user.id);
+  const rowsPromise=timedRead("calendar.list",db
     .select({
       id: meetings.id,
       meetingDate: meetings.meetingDate,
-      summary: meetings.summary,
+      summary: sql<string>`left(trim(regexp_replace(${meetings.summary},'[[:space:]]+',' ','g')),181)`,
       createdBy: meetings.createdBy,
       updatedAt: meetings.updatedAt,
       authorName: users.displayName,
     })
     .from(meetings)
     .innerJoin(users, eq(users.id, meetings.createdBy))
-    .where(eq(meetings.campaignId, session.campaign.id))
-    .orderBy(desc(meetings.meetingDate), desc(meetings.createdAt));
-
-  const years=[...new Set(allRows.map(r=>r.meetingDate.slice(0,4)))];
-  const year=years.includes(requestedYear??"")?requestedYear:"";
-  const rows=year?allRows.filter(r=>r.meetingDate.startsWith(year)):allRows;
-  const counts=await requestCounts(session.campaign.id,session.user.id);
-  const inbox = await db
-    .select({ id: requests.id })
-    .from(requests)
-    .where(
-      and(
-        eq(requests.campaignId, session.campaign.id),
-        eq(requests.assignedTo, session.user.id),
-        eq(requests.status, "PENDING"),
-      ),
-    );
+    .where(and(scope,year?sql`left(${meetings.meetingDate}::text,4)=${year}`:undefined))
+    .orderBy(desc(meetings.meetingDate), desc(meetings.createdAt),desc(meetings.id)).limit(PAGE_SIZE+1).offset((page-1)*PAGE_SIZE));
+  const [yearRows,counts,results]=await Promise.all([yearsPromise,countPromise,rowsPromise]);
+  const years=yearRows.map(row=>row.year);
+  const hasNext=results.length>PAGE_SIZE,rows=results.slice(0,PAGE_SIZE);
 
   return (
     <div className="space-y-6">
@@ -98,9 +96,9 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2 text-sm font-medium">
               Запросы мне
-              {inbox.length > 0 ? (
+              {counts.active > 0 ? (
                 <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-action-ink">
-                  {inbox.length}
+                  {counts.active}
                 </span>
               ) : null}
             </span>
@@ -136,9 +134,9 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
         <span className="text-xs tabular-nums text-muted">Записей: {rows.length}</span>
       </div>
 
-      <form action="/calendar" className="flex items-center flex-wrap gap-2">
-        <select name="year" aria-label="Год встречи" defaultValue={year} className="rounded-xl border border-line bg-panel-2 px-3 py-2"><option value="">Все годы</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select><button className="rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm">Показать</button>{year&&<Link href="/calendar" className="text-sm text-accent">Сбросить</Link>}
-      </form>
+      <FilterForm key={year} action="/calendar" className="flex items-center flex-wrap gap-2">
+        <select name="year" aria-label="Год встречи" defaultValue={year} className="rounded-xl border border-line bg-panel-2 px-3 py-2"><option value="">Все годы</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select><FilterButton className="rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm">Показать</FilterButton>{year&&<Link href="/calendar" className="text-sm text-accent">Сбросить</Link>}
+      </FilterForm>
       {rows.length === 0 ? (
         <div className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-8 text-center">
           <CalendarDays className="mx-auto size-8 text-muted" />
@@ -194,7 +192,7 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
                       <Pencil className="size-4" />
                     </Link>
 
-                    <form action={deleteMeetingAction}>
+                    <form action={deleteMeetingAction}><ActionProgress/>
                       <input type="hidden" name="id" value={meeting.id} />
                       <ConfirmDeleteButton
                         message="Удалить запись о встрече? Действие необратимо."
@@ -212,6 +210,7 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
           })}
         </div>
       )}
+      <Pagination path="/calendar" filters={{year}} page={page} hasNext={hasNext}/>
     </div>
   );
 }

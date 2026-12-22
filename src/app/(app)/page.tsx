@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { and,desc,eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters,meetings,notes,noteFavorites,worldArticles } from "@/db/schema";

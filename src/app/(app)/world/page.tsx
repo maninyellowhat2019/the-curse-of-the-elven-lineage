@@ -1,6 +1,8 @@
+import {FilterForm,FilterButton} from "@/components/filter-form";
+import { mediaUrl } from "@/lib/media-url";
 import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { Plus, Search, Tags } from "lucide-react";
 import { getDb } from "@/db";
@@ -47,7 +49,7 @@ function SearchForm({
   hasFilters: boolean;
 }) {
   return (
-    <form
+    <FilterForm key={JSON.stringify([query,type,raceId,tagId])}
       method="get"
       action="/world"
       className="space-y-2 rounded-2xl border border-line bg-panel p-3 sm:p-4"
@@ -94,12 +96,12 @@ function SearchForm({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button
+        <FilterButton
           type="submit"
           className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-action-ink transition hover:bg-accent/90"
         >
           Найти
-        </button>
+        </FilterButton>
         {hasFilters ? (
           <Link prefetch={false}
             href="/world"
@@ -109,7 +111,7 @@ function SearchForm({
           </Link>
         ) : null}
       </div>
-    </form>
+    </FilterForm>
   );
 }
 
@@ -131,14 +133,9 @@ export default async function WorldPage({
   const raceId = isWorldId(params.race) ? params.race : null;
   const tagId = isWorldId(params.tag) ? params.tag : null;
 
-  const { races, tags, articles: articleOptions } = await loadWorldIndexOptions(session.campaign.id, viewer);
-  const treeRows = articleOptions.filter((row) => WORLD_TREE_TYPES.includes(row.type));
-  const articleById = new Map(articleOptions.map((article) => [article.id, article]));
-  const pageSize = 24;
-  const requestedPage = typeof params.page === "string" && /^\d+$/.test(params.page) ? Math.min(100000, Math.max(1, Number(params.page))) : 1;
-  const tree = buildWorldTree(treeRows);
-
-  const raceById = new Map(races.map((race) => [race.id, race.title]));
+  const optionsPromise=loadWorldIndexOptions(session.campaign.id,viewer);
+  const pageSize=24;
+  const requestedPage=typeof params.page==="string"&&/^\d+$/.test(params.page)?Math.min(10000,Math.max(1,Number(params.page))):1;
   const conditions = [eq(worldArticles.campaignId, session.campaign.id)];
   const visibility = worldVisibilityFilter(viewer);
 
@@ -164,7 +161,7 @@ export default async function WorldPage({
   if (raceId) {
     // Do not accept guessed hidden race IDs; include the race itself, its visible
     // geographical descendants and bestiary articles with visible habitats there.
-    const scope = worldRaceScope(articleOptions, raceId);
+    const scope = worldRaceScope((await optionsPromise).articles, raceId);
     conditions.push(scope.articleIds.length ? or(
       inArray(worldArticles.id, scope.articleIds),
       and(eq(worldArticles.type, "BESTIARY"), inArray(worldArticles.id,
@@ -183,10 +180,6 @@ export default async function WorldPage({
     );
   }
 
-  const [countRow] = await worldRead("index.count", () => getDb().select({ count: sql<number>`count(*)::int` }).from(worldArticles).where(and(...conditions)));
-  const total = countRow?.count ?? 0;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const page = Math.min(requestedPage, pageCount);
   function listUrl(changes: { type?: string | null; page?: number } = {}) {
     const search = new URLSearchParams();
     if (query) search.set("q", query);
@@ -198,15 +191,15 @@ export default async function WorldPage({
     return `/world${search.size ? `?${search}` : ""}`;
   }
 
-  const rows = await worldRead("index.articles", () => getDb()
+  const fetchPage=(page:number)=>worldRead("index.articles", () => getDb()
     .select({
       id: worldArticles.id,
       title: worldArticles.title,
       type: worldArticles.type,
       visibility: worldArticles.visibility,
       summary: worldArticles.summary,
-      bodyExcerpt: sql<string>`left(regexp_replace(${worldArticles.body}, ${String.raw`\[\[([^\[\]|]+)\|ref-[a-f0-9]{12}\]\]`}, ${String.raw`\1`}, 'g'), 400)`,
-      coverUrl: worldArticles.coverUrl,
+      bodyExcerpt: sql<string>`case when trim(${worldArticles.summary})<>'' then '' else left(regexp_replace(${worldArticles.body}, ${String.raw`\[\[([^\[\]|]+)\|ref-[a-f0-9]{12}\]\]`}, ${String.raw`\1`}, 'g'), 400) end`,
+      hasCover: sql<boolean>`(${worldArticles.coverUrl} <> '' or jsonb_array_length(${worldArticles.images}) > 0)`,
       raceId: worldArticles.raceId,
       parentId: worldArticles.parentId,
       updatedAt: worldArticles.updatedAt,
@@ -217,6 +210,17 @@ export default async function WorldPage({
     .where(and(...conditions))
     .orderBy(desc(worldArticles.updatedAt), asc(worldArticles.id))
     .limit(pageSize).offset((page - 1) * pageSize));
+  const [[countRow],initialRows,{races,tags,articles:articleOptions}]=await Promise.all([
+    worldRead("index.count",()=>getDb().select({count:sql<number>`count(*)::int`}).from(worldArticles).where(and(...conditions))),
+    fetchPage(requestedPage),
+    optionsPromise
+  ]);
+  const total=countRow?.count??0,pageCount=Math.max(1,Math.ceil(total/pageSize)),page=Math.min(requestedPage,pageCount);
+  const rows=page===requestedPage?initialRows:await fetchPage(page);
+  const tree=buildWorldTree(articleOptions.filter(row=>WORLD_TREE_TYPES.includes(row.type)));
+  const articleById=new Map(articleOptions.map(article=>[article.id,article]));
+  const raceById=new Map(races.map(race=>[race.id,race.title]));
+
 
   const hasFilters = Boolean(query || type || raceId || tagId);
 
@@ -311,11 +315,10 @@ export default async function WorldPage({
                       href={`/world/${row.id}`}
                       className="folio-frame flex gap-3 rounded-2xl border border-line bg-panel p-3 transition hover:border-accent/70 sm:gap-4 sm:p-4"
                     >
-                      {row.coverUrl ? (
+                      {row.hasCover ? (
                         <img
-                          src={row.coverUrl}
+                          src={mediaUrl("world",row.id,"cover","thumb",row.updatedAt)} loading="lazy" decoding="async"
                           alt=""
-                          loading="lazy"
                           className="size-20 shrink-0 rounded-xl object-cover sm:size-24"
                         />
                       ) : (
