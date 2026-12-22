@@ -7,9 +7,16 @@ const FORMATS = { jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
 const BUCKET = "folio-media";
 export const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 export function storageConfig(env = process.env) {
-  const url = env.SUPABASE_URL?.trim(), key = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const url = env.SUPABASE_URL?.trim();
+  const secret = env.SUPABASE_SECRET_KEY?.trim();
+  const legacy = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  // Prefer the current opaque secret key. Keep the legacy key as a temporary
+  // fallback so an existing deployment keeps working while its variables change.
+  const key = secret || legacy;
   if (!url && !key) return null;
   if (!url || !key) throw new Error("Media Storage is partially configured");
+  if (secret && (!secret.startsWith("sb_secret_") || secret.length <= "sb_secret_".length)) throw new Error("Invalid SUPABASE_SECRET_KEY (expected sb_secret_...)");
+  if (key.startsWith("sb_publishable_")) throw new Error("A server secret key is required");
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== "/") throw new Error("Invalid SUPABASE_URL");
   return { url: parsed.origin, key };
@@ -35,11 +42,14 @@ export async function thumbnail(bytes) {
   return sharp(bytes, {limitInputPixels: 25_000_000}).rotate().resize(320,320,{fit:"inside",withoutEnlargement:true}).webp({quality:78}).toBuffer();
 }
 function storageHeaders(config) {
-  // Legacy service-role JWT is the documented configuration for this release.
+  // New API keys are opaque, not JWTs. The Supabase gateway resolves them
+  // to the service_role internally from apikey; do NOT treat them as Bearer JWTs.
+  if (config.key.startsWith("sb_secret_")) return {apikey: config.key};
+  // Legacy JWTs remain supported during the rollout only.
   return {apikey: config.key, Authorization: "Bearer " + config.key};
 }
 export async function assertPrivateBucket(config) {
-  const response=await fetch(config.url+"/storage/v1/bucket/"+BUCKET,{headers:storageHeaders(config),cache:"no-store",signal:AbortSignal.timeout(10_000)});
+  const response=await fetch(config.url+"/storage/v1/bucket/"+BUCKET,{headers:storageHeaders(config),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10_000)});
   if(!response.ok) throw new Error("Private bucket unavailable ("+response.status+")");
   const bucket=await response.json();
   if(bucket.public!==false) throw new Error("Media bucket must be private");
@@ -47,13 +57,13 @@ export async function assertPrivateBucket(config) {
 async function upload(config, path, body, mime) {
   const response = await fetch(config.url + "/storage/v1/object/" + BUCKET + "/" + path, {
     method:"POST", headers:{...storageHeaders(config), "Content-Type":mime,"x-upsert":"true","Cache-Control":"3600"},
-    body, cache:"no-store", signal:AbortSignal.timeout(20_000),
+    body, cache:"no-store", redirect:"error", signal:AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new Error("Storage upload failed (" + response.status + ")");
 }
 export async function getStored(config, path) {
   const response = await fetch(config.url + "/storage/v1/object/authenticated/" + BUCKET + "/" + path, {
-    headers:storageHeaders(config), cache:"no-store", signal:AbortSignal.timeout(15_000),
+    headers:storageHeaders(config), cache:"no-store", redirect:"error", signal:AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error("Storage read failed (" + response.status + ")");
   return response;

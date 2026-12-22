@@ -1,6 +1,7 @@
 /**
  * Safe, resumable transfer. By default only reports the number of pending images.
  * --apply: verifies both uploaded files before replacing the DB values.
+ * --check-storage: checks the private bucket and key, without connecting to the DB.
  * --restore: recreates data URLs from storage before reverting application code.
  * Never deletes any objects, tables or records. Use a DB backup before apply.
  */
@@ -8,8 +9,23 @@ import "dotenv/config";
 import postgres from "postgres";
 import { assertPrivateBucket, decodeImage, digest, getStored, parseReference, storageConfig, storeImage } from "../src/lib/media-storage.mjs";
 const args=process.argv.slice(2);
-if(args.some(a=>!["--apply","--restore"].includes(a))||args.length>1){console.error("Использование: node scripts/migrate-media.mjs [--apply | --restore]");process.exit(1);}
+if(args.some(a=>!["--apply","--restore","--check-storage"].includes(a))||args.length>1){console.error("Использование: node scripts/migrate-media.mjs [--apply | --restore | --check-storage]");process.exit(1);}
 const mode=args[0]??"--dry-run";
+if (mode==="--check-storage") {
+ try {
+  const config=storageConfig();
+  if(!config)throw new Error("Missing Storage configuration");
+  await assertPrivateBucket(config);
+  console.log(JSON.stringify({mode,storage:"OK",bucket:"folio-media",private:true,keyType:config.key.startsWith("sb_secret_")?"secret":"legacy"},null,2));
+ } catch(error) {
+  // Only print controlled error messages; never print request headers/API bodies.
+  const allowed=/^(?:Private bucket unavailable \(\d{3}\)|Media bucket must be private|Missing Storage configuration|Media Storage is partially configured|Invalid SUPABASE_SECRET_KEY \(expected sb_secret_\.\.\.\)|A server secret key is required|Invalid SUPABASE_URL)$/;
+  const detail=typeof error?.message==="string"&&allowed.test(error.message)?error.message:"Не удалось выполнить запрос к Storage";
+  console.error("Storage check failed:",detail);
+  process.exitCode=1;
+ }
+ process.exit(process.exitCode??0);
+}
 const url=process.env.DIRECT_URL||process.env.DATABASE_URL;
 if(!url){console.error("В .env требуется DIRECT_URL или DATABASE_URL.");process.exit(1);}
 const db=postgres(url,{prepare:false,max:1,connect_timeout:10});

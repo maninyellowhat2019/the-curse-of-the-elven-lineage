@@ -40,3 +40,33 @@ test("storage uploads full and preview, scoped by campaign; failed upload cannot
   isPublic=false;fail=true;await assert.rejects(storeImage(url,campaign,config));
  }finally{globalThis.fetch=originalFetch;}
 });
+
+test("new Supabase secret key takes precedence; legacy is compatible",()=>{
+ assert.deepEqual(storageConfig({SUPABASE_URL:config.url,SUPABASE_SECRET_KEY:"sb_secret_test",SUPABASE_SERVICE_ROLE_KEY:"test-key"}),{url:config.url,key:"sb_secret_test"});
+ assert.deepEqual(storageConfig({SUPABASE_URL:config.url,SUPABASE_SERVICE_ROLE_KEY:"test-key"}),config);
+ assert.throws(()=>storageConfig({SUPABASE_URL:config.url,SUPABASE_SECRET_KEY:"sb_publishable_test"}));
+ assert.throws(()=>storageConfig({SUPABASE_SECRET_KEY:"sb_secret_test"}));
+ assert.throws(()=>storageConfig({SUPABASE_URL:config.url,SUPABASE_SECRET_KEY:"sb_secret_"}));
+ assert.throws(()=>storageConfig({SUPABASE_URL:config.url,SUPABASE_SERVICE_ROLE_KEY:"sb_publishable_test"}));
+});
+test("opaque secret goes only in apikey on all Storage requests",async()=>{
+ const originalFetch=globalThis.fetch, secret={url:config.url,key:"sb_secret_test"};
+ const objects=new Map();let calls=0;
+ globalThis.fetch=async (target,options)=>{
+  calls++;assert.equal(options.headers.apikey,secret.key);
+  assert.equal(options.headers.Authorization,undefined);
+  assert.equal(options.redirect,"error");
+  if(target.includes("/bucket/"))return Response.json({public:false});
+  if(options.method==="POST"){
+   objects.set(target.split("/object/")[1],Buffer.from(options.body));
+   return Response.json({});
+  }
+  const value=objects.get(target.split("/object/authenticated/")[1]);return new Response(value??null,{status:value?200:404});
+ };
+ try{
+  const ref=await storeImage(url,campaign,secret),path=parseReference(ref,campaign);
+  assert.deepEqual(Buffer.from(await (await getStored(secret,path.original)).arrayBuffer()),bytes);
+  assert.equal((await sharp(Buffer.from(await (await getStored(secret,path.thumb)).arrayBuffer())).metadata()).width,320);
+  assert.equal(calls,5);
+ }finally{globalThis.fetch=originalFetch;}
+});
