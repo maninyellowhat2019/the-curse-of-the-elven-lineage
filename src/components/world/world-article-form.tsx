@@ -1,8 +1,10 @@
 "use client";
+import {ActionProgress} from "@/components/navigation-progress";
+
 
 import { useActionState, useMemo, useState, useRef, type ChangeEvent, type ReactNode } from "react";
 import { explicitWorldReferences, worldPlainText } from "@/lib/world-text";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import {
   ChevronLeft,
   ChevronRight,
@@ -378,7 +380,7 @@ export function WorldArticleForm({
   ];
 
   return (
-    <form action={formAction} noValidate className="space-y-4">
+    <form action={formAction} noValidate className="space-y-4"><ActionProgress/>
       <input type="hidden" name="payload" value={JSON.stringify(payload)} />
       {articleId ? <><input type="hidden" name="id" value={articleId} /><input type="hidden" name="revision" value={revision ?? ""} /></> : null}
 

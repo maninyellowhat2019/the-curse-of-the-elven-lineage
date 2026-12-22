@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 
 export default function WorldError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (

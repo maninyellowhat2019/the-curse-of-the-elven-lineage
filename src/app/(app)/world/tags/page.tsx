@@ -1,6 +1,6 @@
 import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { loadWorldTagsWithCounts } from "@/lib/world";

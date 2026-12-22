@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { tokenizeExplicitWorldText } from "@/lib/world-text";
 
 export function WorldArticleBody({ body, titles, selfId, links }: { body: string; titles: { id: string; title: string }[]; selfId: string; links:Record<string,string> }) {

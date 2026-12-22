@@ -1,8 +1,10 @@
 "use server";
 
+import { storeImage } from "@/lib/media-storage.mjs";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, sql, getTableColumns } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters } from "@/db/schema";
 import { canCreateKind, canEditCharacter } from "@/lib/characters";
@@ -49,6 +51,7 @@ export async function createCharacterAction(
     return { error: "Только мастер может создавать NPC." };
   }
 
+  try {input.portraitUrl=await storeImage(input.portraitUrl,session.campaign.id);} catch {return {error:"Не удалось сохранить портрет. Повторите попытку."};}
   const db = getDb();
 
   const created = await db.transaction(async tx => {
@@ -74,7 +77,8 @@ export async function updateCharacterAction(
 ): Promise<CharacterActionState> {
   const session = await requireSession();
   const id = String(formData.get("id") ?? "");
-  const parsed = parseCharacterInput(readPayload(formData));
+  const raw=readPayload(formData);
+  const parsed = parseCharacterInput(raw);
 
   if (!parsed.ok) {
     return { error: parsed.error };
@@ -82,7 +86,7 @@ export async function updateCharacterAction(
 
   if (!isWorldId(id)) return {error:"Персонаж не найден."};
   const db = getDb();
-  const [existing] = await db.select().from(characters).where(eq(characters.id, id)).limit(1);
+  const [existing] = await db.select({...getTableColumns(characters),portraitUrl:sql<string>`''`}).from(characters).where(eq(characters.id, id)).limit(1);
 
   if (!existing || !session.campaign || existing.campaignId !== session.campaign.id) {
     return { error: "Персонаж не найден." };
@@ -93,11 +97,14 @@ export async function updateCharacterAction(
   }
 
   if (String(existing.revision) !== formData.get("revision")) return {error:"Персонаж уже изменён. Скопируйте правки и обновите страницу."};
+  const keepPortrait=(raw as {preservePortrait?:unknown})?.preservePortrait===true&&!parsed.value.portraitUrl;
+  if(!keepPortrait){try{parsed.value.portraitUrl=await storeImage(parsed.value.portraitUrl,session.campaign.id);}catch{return {error:"Не удалось сохранить портрет. Повторите попытку."};}}
   const slots = Object.fromEntries(Object.entries(existing.spellSlotsUsed).map(([k,v])=>[k,Math.min(v,parsed.value.spellSlots[k] ?? 0)]));
   const [saved] = await db
     .update(characters)
     .set({
       ...parsed.value,
+      portraitUrl:keepPortrait?undefined:parsed.value.portraitUrl,
       spellSlotsUsed: slots,
       hitDiceSpent: Math.min(existing.hitDiceSpent,parsed.value.level),
       revision: sql`${characters.revision}+1`,
@@ -119,7 +126,7 @@ export async function deleteCharacterAction(formData: FormData): Promise<void> {
   if (!isWorldId(id)) redirect("/characters");
   const backToNpc = formData.get("tab") === "npc";
   const db = getDb();
-  const [existing] = await db.select().from(characters).where(eq(characters.id, id)).limit(1);
+  const [existing] = await db.select({...getTableColumns(characters),portraitUrl:sql<string>`''`}).from(characters).where(eq(characters.id, id)).limit(1);
 
   if (existing && session.campaign && existing.campaignId === session.campaign.id && canEditCharacter({ userId: session.user.id, role: session.role }, existing)) {
     await db.delete(characters).where(eq(characters.id, id));
@@ -142,7 +149,7 @@ export async function toggleCharacterHiddenAction(formData: FormData): Promise<v
   }
 
   const db = getDb();
-  const [existing] = await db.select().from(characters).where(eq(characters.id, id)).limit(1);
+  const [existing] = await db.select({...getTableColumns(characters),portraitUrl:sql<string>`''`}).from(characters).where(eq(characters.id, id)).limit(1);
 
   if (!existing || existing.campaignId !== session.campaign.id) {
     return;
@@ -198,7 +205,7 @@ export async function playCharacterAction(_prev:CharacterActionState, formData:F
   const session=await requireSession(), id=formData.get("id");
   if(!session.campaign || !isWorldId(id)) return {error:"Персонаж недоступен."};
   const condition=and(eq(characters.id,id),eq(characters.campaignId,session.campaign.id),eq(characters.ownerId,session.user.id));
-  const [c]=await getDb().select().from(characters).where(condition);
+  const [c]=await getDb().select({...getTableColumns(characters),portraitUrl:sql<string>`''`}).from(characters).where(condition);
   if(!c) return {error:"Персонаж недоступен."};
   if(String(c.revision)!==formData.get("revision")) return {error:"Персонаж изменился. Обновите страницу."};
   const result=playPatch(c,Object.fromEntries(formData));

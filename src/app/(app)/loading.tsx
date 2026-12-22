@@ -2,7 +2,7 @@ import { LoaderCircle } from "lucide-react";
 
 export default function Loading() {
   return (
-    <section role="status" aria-live="polite" className="folio-frame space-y-3 rounded-xl border border-line bg-panel p-5 sm:p-6">
+    <section role="status" aria-live="polite" className="folio-frame space-y-3 rounded-xl border border-line bg-panel p-5 sm:p-6"><span className="folio-progress" aria-hidden="true"/>
       <div className="flex items-center gap-3">
         <LoaderCircle aria-hidden="true" className="size-6 shrink-0 text-accent motion-safe:animate-spin" />
         <h1 className="font-serif text-2xl font-semibold text-ink">Открываем страницу…</h1>

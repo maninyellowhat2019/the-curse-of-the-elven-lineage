@@ -1,9 +1,10 @@
+import {ActionProgress} from "@/components/navigation-progress";
 import { MarkRead } from "@/components/calendar/mark-read";
 import { PendingButton } from "@/components/pending-button";
 import { ChapterLabel } from "@/components/folio";
 import { JournalRule } from "@/components/folio-journal";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -104,7 +105,7 @@ export default async function RequestPage({
         </Link>
 
         {canDelete ? (
-          <form action={deleteRequestAction}>
+          <form action={deleteRequestAction}><ActionProgress/>
             <input type="hidden" name="id" value={request.id} />
             <ConfirmDeleteButton
               message="Удалить запрос? Действие необратимо."
@@ -196,7 +197,7 @@ export default async function RequestPage({
         ) : null}
 
         {canRespond ? (
-          <form action={answerRequestAction} className="mt-4 space-y-3">
+          <form action={answerRequestAction} className="mt-4 space-y-3"><ActionProgress/>
             <input type="hidden" name="id" value={request.id} />
             <label className="block space-y-1.5">
               <span className="text-xs font-medium uppercase tracking-wide text-muted">
@@ -225,13 +226,13 @@ export default async function RequestPage({
           </form>
         ) : null}
 
-        {canRespond && isDone && <form action={reopenRequestAction} className="mt-4 border-t border-line pt-4"><input type="hidden" name="id" value={request.id}/><PendingButton className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2 text-sm text-accent">Вернуть в работу</PendingButton></form>}
+        {canRespond && isDone && <form action={reopenRequestAction} className="mt-4 border-t border-line pt-4"><ActionProgress/><input type="hidden" name="id" value={request.id}/><PendingButton className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2 text-sm text-accent">Вернуть в работу</PendingButton></form>}
         {canRespond && !isDone ? (
           <div className="mt-4 border-t border-line pt-4">
             <p className="text-xs text-muted">
               Когда вопрос решён, отметьте запрос выполненным — он исчезнет из раздела «Мне».
             </p>
-            <form action={completeRequestAction} className="mt-2">
+            <form action={completeRequestAction} className="mt-2"><ActionProgress/>
               <input type="hidden" name="id" value={request.id} />
               <PendingButton
                 type="submit"

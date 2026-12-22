@@ -1,4 +1,6 @@
 "use client";
+import {ActionProgress} from "@/components/navigation-progress";
+
 
 import { useActionState } from "react";
 import { Trash2 } from "lucide-react";
@@ -34,7 +36,7 @@ function TagRow({ tag }: { tag: { id: string; name: string; count: number } }) {
 
   return (
     <li className="rounded-xl border border-line bg-panel-2 p-3">
-      <form action={formAction} className="flex flex-wrap items-center gap-2">
+      <form action={formAction} className="flex flex-wrap items-center gap-2"><ActionProgress/>
         <input type="hidden" name="id" value={tag.id} />
         <input
           type="text"
@@ -56,7 +58,7 @@ function TagRow({ tag }: { tag: { id: string; name: string; count: number } }) {
 
       <ErrorText message={state.error} />
 
-      <form action={deleteWorldTagAction} className="mt-2">
+      <form action={deleteWorldTagAction} className="mt-2"><ActionProgress/>
         <input type="hidden" name="id" value={tag.id} />
         <ConfirmDeleteButton
           message={`Удалить тег «${tag.name}»? Он исчезнет из всех статей.`}
@@ -81,7 +83,7 @@ export function TagManager({ tags }: { tags: { id: string; name: string; count: 
       <form
         action={formAction}
         className="space-y-2 rounded-2xl border border-line bg-panel p-4 sm:p-5"
-      >
+      ><ActionProgress/>
         <label className="block space-y-1.5">
           <span className="text-xs font-medium uppercase tracking-wide text-zinc-400">
             Новый тег

@@ -1,7 +1,10 @@
+import {timedRead} from "@/lib/performance";
+import {Pagination} from "@/components/pagination";
+import {PAGE_SIZE,pageNumber} from "@/lib/pagination";
 import { ChapterLabel, FolioMark } from "@/components/folio";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { and, desc, eq } from "drizzle-orm";
+import Link from "@/components/navigation-progress";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Inbox, MessageSquarePlus, MessagesSquare } from "lucide-react";
 import { getDb } from "@/db";
@@ -35,7 +38,7 @@ function isView(value: string | undefined): value is View {
 export default async function RequestsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string;page?:string }>;
 }) {
   const session = await requireSession();
 
@@ -44,6 +47,7 @@ export default async function RequestsPage({
   }
 
   const params = await searchParams;
+  const page=pageNumber(params.page);
   const view: View = isView(params.view) ? params.view : "inbox";
   const viewer = { userId: session.user.id, role: session.role };
   const db = getDb();
@@ -51,38 +55,12 @@ export default async function RequestsPage({
   const visibility = requestVisibilityFilter(viewer);
   const campaignCondition = eq(requests.campaignId, session.campaign.id);
 
-  const [inboxCount, mineCount, allCount] = await Promise.all([
-    db
-      .select({ id: requests.id })
-      .from(requests)
-      .where(
-        and(
-          campaignCondition,
-          visibility,
-          eq(requests.assignedTo, session.user.id),
-          eq(requests.status, "PENDING"),
-        ),
-      )
-      .then((rows) => rows.length),
-    db
-      .select({ id: requests.id })
-      .from(requests)
-      .where(and(campaignCondition, visibility, eq(requests.createdBy, session.user.id)))
-      .then((rows) => rows.length),
-    db
-      .select({ id: requests.id })
-      .from(requests)
-      .where(and(campaignCondition, visibility))
-      .then((rows) => rows.length),
-  ]);
-
-  const notifications=await requestCounts(session.campaign.id,session.user.id);
-  const counts: Record<View, number> = {
-    unread:notifications.unread,
-    inbox: inboxCount,
-    mine: mineCount,
-    all: allCount,
-  };
+  const countsPromise=db.select({
+    inbox:sql<number>`count(*) filter(where ${requests.assignedTo}=${viewer.userId} and ${requests.status}='PENDING')::int`,
+    mine:sql<number>`count(*) filter(where ${requests.createdBy}=${viewer.userId})::int`,
+    all:sql<number>`count(*)::int`,
+    unread:sql<number>`count(*) filter(where ${unreadRequestFilter(viewer.userId)})::int`
+  }).from(requests).where(and(campaignCondition,visibility));
 
   const conditions = [campaignCondition, visibility];
 
@@ -97,7 +75,7 @@ export default async function RequestsPage({
   const author = alias(users, "list_author");
   const assignee = alias(users, "list_assignee");
 
-  const rows = await db
+  const rowsPromise=timedRead("calendar/requests.list",db
     .select({
       id: requests.id,
       assigneeUnread:requests.assigneeUnread,
@@ -105,8 +83,8 @@ export default async function RequestsPage({
       createdBy:requests.createdBy,
       assignedTo:requests.assignedTo,
       title: requests.title,
-      body: requests.body,
-      answer: requests.answer,
+      body:sql<string>`left(trim(regexp_replace(${requests.body},'[[:space:]]+',' ','g')),181)`,
+      answer:sql<string>`left(trim(regexp_replace(${requests.answer},'[[:space:]]+',' ','g')),121)`,
       status: requests.status,
       isPublic: requests.isPublic,
       createdAt: requests.createdAt,
@@ -120,7 +98,10 @@ export default async function RequestsPage({
     .innerJoin(assignee, eq(assignee.id, requests.assignedTo))
     .innerJoin(meetings, eq(meetings.id, requests.meetingId))
     .where(and(...conditions))
-    .orderBy(desc(requests.createdAt));
+    .orderBy(desc(requests.createdAt),desc(requests.id)).limit(PAGE_SIZE+1).offset((page-1)*PAGE_SIZE));
+  const [[countRow],results]=await Promise.all([countsPromise,rowsPromise]);
+  const counts:Record<View,number>=countRow??{inbox:0,mine:0,all:0,unread:0};
+  const hasNext=results.length>PAGE_SIZE,rows=results.slice(0,PAGE_SIZE);
 
   return (
     <div className="space-y-5">
@@ -249,6 +230,7 @@ export default async function RequestsPage({
           })}
         </div>
       )}
+      <Pagination path="/calendar/requests" filters={{view}} page={page} hasNext={hasNext}/>
     </div>
   );
 }

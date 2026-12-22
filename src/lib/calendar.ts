@@ -1,4 +1,4 @@
-import { and, desc, eq, ne, or } from "drizzle-orm";
+import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { formatMeetingDate } from "./dates";
 import {
@@ -86,10 +86,9 @@ export function unreadRequestFilter(userId:string) {
  return or(and(eq(requests.assignedTo,userId),eq(requests.assigneeUnread,true)),and(eq(requests.createdBy,userId),eq(requests.authorUnread,true)));
 }
 export async function requestCounts(campaignId:string,userId:string) {
- const db=getDb(),scope=eq(requests.campaignId,campaignId);
- const [active,unread]=await Promise.all([
- db.select({id:requests.id}).from(requests).where(and(scope,eq(requests.assignedTo,userId),eq(requests.status,"PENDING"))),
- db.select({id:requests.id}).from(requests).where(and(scope,unreadRequestFilter(userId)))
- ]);
- return {active:active.length,unread:unread.length};
+ const [row]=await getDb().select({
+  active:sql<number>`count(*) filter(where ${requests.assignedTo}=${userId} and ${requests.status}='PENDING')::int`,
+  unread:sql<number>`count(*) filter(where ${unreadRequestFilter(userId)})::int`
+ }).from(requests).where(eq(requests.campaignId,campaignId));
+ return {active:row?.active??0,unread:row?.unread??0};
 }

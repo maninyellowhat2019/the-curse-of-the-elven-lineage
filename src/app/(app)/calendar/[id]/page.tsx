@@ -1,9 +1,10 @@
+import {ActionProgress} from "@/components/navigation-progress";
 import { MeetingLinks } from "@/components/calendar/meeting-links";
 import { loadMeetingLinks } from "@/lib/meeting-links";
 import { ChapterLabel, FolioMark } from "@/components/folio";
 import { JournalRule, MeetingDateStamp } from "@/components/folio-journal";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { notFound } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -63,7 +64,7 @@ export default async function MeetingPage({
   const requestAuthor = alias(users, "request_author");
   const assignee = alias(users, "request_assignee");
 
-  const related = await db
+  const relatedPromise=db
     .select({
       id: requests.id,
       title: requests.title,
@@ -84,7 +85,7 @@ export default async function MeetingPage({
     )
     .orderBy(desc(requests.createdAt));
 
-  const linkGroups=await loadMeetingLinks(session.campaign.id,viewer,meeting.id);
+  const [related,linkGroups]=await Promise.all([relatedPromise,loadMeetingLinks(session.campaign.id,viewer,meeting.id)]);
   const manageable = canManageMeeting(viewer, meeting);
 
   return (
@@ -104,7 +105,7 @@ export default async function MeetingPage({
           </Link>
 
           {manageable ? (
-            <form action={deleteMeetingAction}>
+            <form action={deleteMeetingAction}><ActionProgress/>
               <input type="hidden" name="id" value={meeting.id} />
               <ConfirmDeleteButton
                 message="Удалить запись о встрече? Действие необратимо."

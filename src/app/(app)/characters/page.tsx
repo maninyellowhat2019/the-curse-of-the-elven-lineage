@@ -1,8 +1,15 @@
+import {timedRead} from "@/lib/performance";
+import {Pagination} from "@/components/pagination";
+import {PAGE_SIZE,pageNumber} from "@/lib/pagination";
+import {PendingButton} from "@/components/pending-button";
+import {FilterForm,FilterButton} from "@/components/filter-form";
+import {ActionProgress} from "@/components/navigation-progress";
+import { mediaUrl } from "@/lib/media-url";
 import { ChapterLabel } from "@/components/folio";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
-import { and, asc, eq, or } from "drizzle-orm";
+import { and, asc, eq, or, sql, ilike } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
@@ -15,7 +22,7 @@ export const metadata: Metadata = { title: "Персонажи" };
 export default async function CharactersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; q?:string; mine?:string }>;
+  searchParams: Promise<{ tab?: string; q?:string; mine?:string; page?:string }>;
 }) {
   const session = await requireSession();
 
@@ -23,11 +30,15 @@ export default async function CharactersPage({
     return <p className="text-sm text-muted">Кампания не найдена.</p>;
   }
 
-  const { tab, q, mine } = await searchParams;
+  const { tab, q, mine, page:requestedPage } = await searchParams;
+  const page=pageNumber(requestedPage);
   const activeTab = tab === "npc" ? "npc" : "pc";
 
   const query = typeof q==="string"?q.trim().slice(0,80):"";
-  const rows = await getDb()
+  const scope=and(eq(characters.campaignId,session.campaign.id),or(eq(characters.ownerId,session.user.id),eq(characters.isHidden,false)));
+  const db=getDb();
+  const totals=db.select({pc:sql<number>`count(*) filter(where ${characters.kind}='PC')::int`,npc:sql<number>`count(*) filter(where ${characters.kind}='NPC')::int`}).from(characters).where(scope);
+  const rowsPromise=timedRead("characters.list",db
     .select({
       id: characters.id,
       name: characters.name,
@@ -37,7 +48,8 @@ export default async function CharactersPage({
       charClass: characters.charClass,
       subclass: characters.subclass,
       isHidden: characters.isHidden,
-      portraitUrl: characters.portraitUrl,
+      hasPortrait: sql<boolean>`${characters.portraitUrl} <> ''`,
+      updatedAt:characters.updatedAt,
       ownerId: characters.ownerId,
       isActive: characters.isActive,
       ownerName: users.displayName,
@@ -45,20 +57,15 @@ export default async function CharactersPage({
     .from(characters)
     .innerJoin(users, eq(users.id, characters.ownerId))
     .where(
-      and(
-        eq(characters.campaignId, session.campaign.id),
-        or(eq(characters.ownerId, session.user.id), eq(characters.isHidden, false)),
-      ),
+      and(scope,eq(characters.kind,activeTab==="npc"?"NPC":"PC"),mine==="1"?eq(characters.ownerId,session.user.id):undefined,query?ilike(characters.name,"%"+query.replace(/[\\%_]/g,x=>"\\"+x)+"%"):undefined),
     )
-    .orderBy(asc(characters.name));
-
-  const personal = rows.filter((row) => row.kind === "PC");
-  const npc = rows.filter((row) => row.kind === "NPC");
-  const visible = (activeTab === "npc" ? npc : personal).filter(row=>(mine!=="1"||row.ownerId===session.user.id)&&(!query||row.name.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru"))));
+    .orderBy(asc(characters.name),asc(characters.id)).limit(PAGE_SIZE+1).offset((page-1)*PAGE_SIZE));
+  const [[counts],results]=await Promise.all([totals,rowsPromise]);
+  const hasNext=results.length>PAGE_SIZE, visible=results.slice(0,PAGE_SIZE);
 
   const tabs = [
-    { key: "pc", label: "Личные персонажи", count: personal.length },
-    { key: "npc", label: "NPC", count: npc.length },
+    { key: "pc", label: "Личные персонажи", count: counts?.pc??0 },
+    { key: "npc", label: "NPC", count: counts?.npc??0 },
   ] as const;
 
   return (
@@ -109,13 +116,13 @@ export default async function CharactersPage({
         ))}
       </div>
 
-      <form action="/characters" className="flex flex-wrap gap-2 rounded-xl border border-line bg-panel p-3">
+      <FilterForm key={JSON.stringify([activeTab,query,mine])} action="/characters" className="flex flex-wrap gap-2 rounded-xl border border-line bg-panel p-3">
         <input type="hidden" name="tab" value={activeTab}/>
         <input name="q" type="search" defaultValue={query} placeholder="Поиск по имени" aria-label="Поиск по имени" className="min-w-0 flex-1 rounded-xl border border-line bg-panel-2 px-3 py-2"/>
         <label className="flex items-center gap-2 text-sm"><input name="mine" value="1" type="checkbox" defaultChecked={mine==="1"}/> Только мои</label>
-        <button className="rounded-xl border border-line bg-panel-2 px-3 py-2">Найти</button>
+        <FilterButton className="rounded-xl border border-line bg-panel-2 px-3 py-2">Найти</FilterButton>
         {(query||mine==="1")&&<Link href={`/characters?tab=${activeTab}`} className="self-center text-sm text-accent">Сбросить</Link>}
-      </form>
+      </FilterForm>
       {visible.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line bg-panel p-8 text-center">
           <p className="text-sm text-muted">
@@ -139,8 +146,8 @@ export default async function CharactersPage({
                 }`}
               >
                 <div className="folio-portrait size-14 shrink-0 overflow-hidden rounded-xl border border-accent/30 bg-panel-2">
-                  {item.portraitUrl ? (
-                    <img src={item.portraitUrl} alt={item.name} className="size-full object-cover" />
+                  {item.hasPortrait ? (
+                    <img src={mediaUrl("characters",item.id,0,"thumb",item.updatedAt)} loading="lazy" decoding="async" alt={item.name} className="size-full object-cover" />
                   ) : (
                     <div className="flex size-full items-center justify-center font-serif text-2xl font-semibold text-accent">
                       {item.name.slice(0, 1).toUpperCase()}
@@ -163,17 +170,17 @@ export default async function CharactersPage({
 
               {item.ownerId === session.user.id ? (
                 <div className="absolute right-2 top-2 flex gap-1">
-                  <form action={toggleCharacterHiddenAction}>
+                  <form action={toggleCharacterHiddenAction}><ActionProgress/>
                     <input type="hidden" name="id" value={item.id} />
                     <input type="hidden" name="hidden" value={item.isHidden ? "false" : "true"} />
-                    <button
+                    <PendingButton
                       type="submit"
                       title={item.isHidden ? "Показать игрокам" : "Скрыть от игроков"}
                       aria-label={item.isHidden ? "Показать игрокам" : "Скрыть от игроков"}
                       className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-muted transition hover:border-accent/40 hover:text-accent"
                     >
                       {item.isHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                    </button>
+                    </PendingButton>
                   </form>
 
                   <Link
@@ -185,7 +192,7 @@ export default async function CharactersPage({
                     <Pencil className="size-4" />
                   </Link>
 
-                  <form action={deleteCharacterAction}>
+                  <form action={deleteCharacterAction}><ActionProgress/>
                     <input type="hidden" name="id" value={item.id} />
                     <input type="hidden" name="tab" value={activeTab} />
                     <ConfirmDeleteButton
@@ -203,6 +210,7 @@ export default async function CharactersPage({
           ))}
         </div>
       )}
+      <Pagination path="/characters" filters={{tab:activeTab,q:query,mine:mine==="1"?"1":null}} page={page} hasNext={hasNext}/>
     </div>
   );
 }

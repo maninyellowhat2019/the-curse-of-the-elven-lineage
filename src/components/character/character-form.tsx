@@ -1,7 +1,9 @@
 "use client";
+import {ActionProgress} from "@/components/navigation-progress";
+
 
 import { useActionState, useState, type ChangeEvent, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { Camera, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { createCharacterAction, updateCharacterAction, type CharacterActionState } from "@/lib/actions/characters";
 import type { CharacterInput } from "@/lib/character-input";
@@ -210,8 +212,8 @@ export function CharacterForm({
   }
 
   return (
-    <form action={formAction} noValidate className="space-y-4">
-      <input type="hidden" name="payload" value={JSON.stringify(value)} />
+    <form action={formAction} noValidate className="space-y-4"><ActionProgress/>
+      <input type="hidden" name="payload" value={JSON.stringify({...value,portraitUrl:mode==="edit"&&value.portraitUrl===initial.portraitUrl?"":value.portraitUrl,preservePortrait:mode==="edit"&&value.portraitUrl===initial.portraitUrl})} />
       {characterId ? <><input type="hidden" name="id" value={characterId} /><input type="hidden" name="revision" value={revision}/></> : null}
 
       {state.error ? (

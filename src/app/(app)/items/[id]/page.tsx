@@ -1,7 +1,9 @@
+import {ActionProgress} from "@/components/navigation-progress";
+import { mediaUrl } from "@/lib/media-url";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { notFound } from "next/navigation";
-import { and,eq } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { Pencil, Scale, Coins, UserRound } from "lucide-react";
 import { getDb } from "@/db";
 import { characters, items } from "@/db/schema";
@@ -44,7 +46,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
   const { id } = await params;
   const [row] = await getDb()
-    .select()
+    .select({items:{...getTableColumns(items),portraitUrl:sql<string>`case when ${items.portraitUrl} <> '' then 'present' else '' end`},characters:{id:characters.id,name:characters.name,ownerId:characters.ownerId,isHidden:characters.isHidden}})
     .from(items)
     .leftJoin(characters, and(eq(items.ownerCharacterId, characters.id),eq(characters.campaignId,session.campaign.id)))
     .where(eq(items.id, id))
@@ -79,7 +81,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               Редактировать
             </Link>
 
-            <form action={deleteItemAction}>
+            <form action={deleteItemAction}><ActionProgress/>
               <input type="hidden" name="id" value={item.id} />
               <ConfirmDeleteButton
                 message="Удалить предмет? Действие необратимо."
@@ -95,7 +97,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       <header className="folio-frame flex flex-col gap-4 rounded-2xl border border-line bg-panel p-4 sm:flex-row sm:p-5">
         <div className="folio-portrait flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-accent/40 bg-panel-2">
           {item.portraitUrl ? (
-            <img src={item.portraitUrl} alt={item.name} className="size-full object-cover" />
+            <img src={mediaUrl("items",item.id,0,"full",item.updatedAt)} alt={item.name} className="size-full object-cover" />
           ) : (
             <ItemKindIcon kind={item.kind} className="size-10 text-accent" />
           )}

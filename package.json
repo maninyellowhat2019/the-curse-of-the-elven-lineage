@@ -11,7 +11,10 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
-    "db:backup": "node scripts/backup.mjs"
+    "db:backup": "node scripts/backup.mjs",
+    "media:migrate": "node scripts/migrate-media.mjs",
+    "test:media": "node --test scripts/test-media.mjs",
+    "perf:diagnose": "node scripts/diagnose-performance.mjs"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
@@ -19,7 +22,8 @@
     "next": "^16.4.6",
     "postgres": "^4.1.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",

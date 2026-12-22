@@ -1,7 +1,9 @@
+import {ActionProgress} from "@/components/navigation-progress";
+import { galleryUrls } from "@/lib/media-url";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { notFound } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Pencil, Trash2 } from "lucide-react";
 import { getDb } from "@/db";
 import { users, worldArticles } from "@/db/schema";
@@ -98,7 +100,7 @@ export default async function WorldArticlePage({
       inlineLinks:worldArticles.inlineLinks,
       visibility: worldArticles.visibility,
       raceId: worldArticles.raceId,
-      images: worldArticles.images,
+      imageCount: sql<number>`jsonb_array_length(${worldArticles.images})`,
       createdAt: worldArticles.createdAt,
       updatedAt: worldArticles.updatedAt,
       authorName: users.displayName,
@@ -120,9 +122,10 @@ export default async function WorldArticlePage({
 
   const canEdit = canEditWorldArticle(viewer, article);
   const canDelete = canDeleteWorldArticle(viewer, article);
-  const articleOptions = await worldRead("article.catalogue", () => loadWorldArticleOptions(campaignId, viewer));
-  const { relations, tags, characters: characterLinks, items: itemLinks, hasChildren } =
-    await loadWorldArticleLinks(campaignId, viewer, id, canDelete);
+  const [articleOptions,{relations,tags,characters:characterLinks,items:itemLinks,hasChildren}]=await Promise.all([
+    worldRead("article.catalogue",()=>loadWorldArticleOptions(campaignId,viewer)),
+    loadWorldArticleLinks(campaignId,viewer,id,canDelete)
+  ]);
   const outgoing = relations.filter((row) => row.sourceId === id);
   const incoming = relations.filter((row) => row.targetId === id);
   const deities = outgoing.filter((row) => row.kind === "DEITY");
@@ -132,7 +135,8 @@ export default async function WorldArticlePage({
   const children = articleOptions.filter((row) => row.parentId === id);
   const path = worldPathFromOptions(articleOptions, id);
   const raceName = articleOptions.find((row) => row.id === article.raceId && row.type === "RACE")?.title ?? null;
-  const images = Array.isArray(article.images) ? article.images : [];
+  const images=galleryUrls(id,article.imageCount,article.updatedAt);
+  const originals=galleryUrls(id,article.imageCount,article.updatedAt,"full");
 
   return (
     <div className="space-y-4">
@@ -165,7 +169,7 @@ export default async function WorldArticlePage({
                   Удалить
                 </button>
               ) : (
-                <form action={deleteWorldArticleAction}>
+                <form action={deleteWorldArticleAction}><ActionProgress/>
                   <input type="hidden" name="id" value={article.id} />
                   <ConfirmDeleteButton
                     message="Удалить статью? Действие необратимо."
@@ -252,7 +256,7 @@ export default async function WorldArticlePage({
           ) : null}
         </p>
 
-        {images.length > 0 && <WorldGallery images={images} title={article.title} />}
+        {images.length > 0 && <WorldGallery images={images} originals={originals} title={article.title} />}
 
         <div className="mt-5 border-t border-line pt-4">
           <WorldArticleBody body={article.body} links={article.inlineLinks} titles={titles} selfId={article.id} />

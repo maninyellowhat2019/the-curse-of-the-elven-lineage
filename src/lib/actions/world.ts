@@ -1,5 +1,7 @@
 "use server";
 
+import { storeImage } from "@/lib/media-storage.mjs";
+
 import { prepareExplicitReferences } from "@/lib/world-text";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -557,6 +559,7 @@ export async function createWorldArticleAction(_prev: WorldActionState, formData
   const parsed = parseWorldArticleInput(raw);
   if (!parsed.ok) return { error: parsed.error };
   if (!canCreateWorldVisibility(viewer, parsed.value.visibility)) return { error: "Секретную статью может создать только мастер." };
+  try {parsed.value.images=await Promise.all(parsed.value.images.map(image=>storeImage(image,campaignId)));} catch {return {error:"Не удалось сохранить изображения. Повторите попытку."};}
   const result = await getDb().transaction(async (tx): Promise<Result<string>> => {
     await lockWorld(tx, campaignId);
     if (await titleTaken(tx, campaignId, viewer, parsed.value.title)) return { ok: false, error: "Статья с таким названием уже есть." };
@@ -586,6 +589,19 @@ export async function updateWorldArticleAction(_prev: WorldActionState, formData
   const campaignId = session.campaign.id;
   const viewer = { userId: session.user.id, role: session.role };
   const raw = readPayload(formData);
+  // Check access and revision before any storage write. Repeat these checks in
+  // the transaction after the upload, so a concurrent edit cannot be overwritten.
+  const [preflight]=await getDb().select({id:worldArticles.id,createdBy:worldArticles.createdBy,visibility:worldArticles.visibility,updatedAt:worldArticles.updatedAt})
+    .from(worldArticles).where(and(eq(worldArticles.id,id),eq(worldArticles.campaignId,campaignId),worldVisibilityFilter(viewer))).limit(1);
+  if(!preflight||!canEditWorldArticle(viewer,preflight)) return {error:"Статья не найдена."};
+  if(formData.get("revision")!==preflight.updatedAt.toISOString()) return {error:"Статья изменилась после открытия формы. Скопируйте свои правки и обновите страницу."};
+  const preliminary=parseWorldArticleInput(raw,true,Array(6).fill(""));
+  if(!preliminary.ok) return {error:preliminary.error};
+  if(preliminary.value.visibility!==preflight.visibility&&(!canChangeWorldVisibility(viewer,preflight)||!canCreateWorldVisibility(viewer,preliminary.value.visibility))) return {error:"Недоступное изменение видимости."};
+  const newImages=[...new Set(preliminary.value.images.filter(Boolean))];
+  const uploaded=new Map<string,string>();
+  try {await Promise.all(newImages.map(async image=>uploaded.set(image,await storeImage(image,campaignId))));}
+  catch {return {error:"Не удалось сохранить изображения. Повторите попытку."};}
   const result = await getDb().transaction(async (tx): Promise<Result<string>> => {
     await lockWorld(tx, campaignId);
     const existing = await loadVisibleWorldArticle(tx, session, id);
@@ -595,6 +611,7 @@ export async function updateWorldArticleAction(_prev: WorldActionState, formData
     }
     const parsed = parseWorldArticleInput(raw, true, Array.isArray(existing.images) ? existing.images : []);
     if (!parsed.ok) return parsed;
+    parsed.value.images=parsed.value.images.map(image=>uploaded.get(image)??image);
     if (parsed.value.visibility !== existing.visibility) {
       if (!canChangeWorldVisibility(viewer, existing)) return { ok: false, error: "Менять видимость может только автор статьи или мастер." };
       if (!canCreateWorldVisibility(viewer, parsed.value.visibility)) return { ok: false, error: "Секретной статью может сделать только мастер." };

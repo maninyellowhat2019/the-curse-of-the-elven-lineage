@@ -1,7 +1,11 @@
 "use client";
+import {PendingButton} from "@/components/pending-button";
+
+import {ActionProgress} from "@/components/navigation-progress";
+
 
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { usePathname } from "next/navigation";
 import { Home, LogOut } from "lucide-react";
 import type { Role } from "@/db/schema";
@@ -49,7 +53,7 @@ export function AppShell({ children, user, role }: AppShellProps) {
           {sections.map((section) => (
             <Link
               key={section.href}
-              href={section.href}
+              href={section.href} prefetch={null}
               aria-current={isActivePath(pathname, section.href) ? "page" : undefined}
               className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition ${
                 isActivePath(pathname, section.href)
@@ -70,14 +74,14 @@ export function AppShell({ children, user, role }: AppShellProps) {
               {role === "DM" ? "Мастер игры" : "Игрок"}
             </p>
           </div>
-          <form action={logoutAction}>
-            <button
+          <form action={logoutAction}><ActionProgress/>
+            <PendingButton
               type="submit"
               className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-muted transition hover:bg-chrome-2 hover:text-ink"
             >
               <LogOut className="size-4" />
               Выйти
-            </button>
+            </PendingButton>
           </form>
         </div>
       </aside>
@@ -88,14 +92,14 @@ export function AppShell({ children, user, role }: AppShellProps) {
             <CampaignEmblem compact className="size-9" />
             {!isHome ? <span className="min-w-0 font-serif text-lg font-semibold leading-tight text-ink">{APP_NAME}</span> : null}
           </Link>
-          <form action={logoutAction}>
-            <button
+          <form action={logoutAction}><ActionProgress/>
+            <PendingButton
               type="submit"
               aria-label="Выйти"
               className="flex size-9 items-center justify-center rounded-xl border border-line bg-chrome text-muted transition hover:text-ink"
             >
               <LogOut className="size-4" />
-            </button>
+            </PendingButton>
           </form>
         </header>
 
@@ -111,7 +115,7 @@ export function AppShell({ children, user, role }: AppShellProps) {
               return (
                 <Link
                   key={item.href}
-                  href={item.href}
+                  href={item.href} prefetch={null}
                   aria-current={active ? "page" : undefined}
                   className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 border-t-2 py-2.5 text-center text-[10px] leading-tight transition min-[380px]:text-[11px] ${
                     active ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"

@@ -1,8 +1,10 @@
 "use server";
 
+import { storeImage } from "@/lib/media-storage.mjs";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { eq, getTableColumns, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters, items } from "@/db/schema";
 import { canEditItem } from "@/lib/items";
@@ -78,6 +80,7 @@ export async function createItemAction(
     return { error: ownerProblem };
   }
 
+  try { parsed.value.portraitUrl=await storeImage(parsed.value.portraitUrl,session.campaign.id); } catch { return {error:"Не удалось сохранить изображение. Повторите попытку."}; }
   const [created] = await getDb()
     .insert(items)
     .values({
@@ -106,7 +109,7 @@ export async function updateItemAction(
   }
 
   const db = getDb();
-  const [existing] = await db.select().from(items).where(eq(items.id, id)).limit(1);
+  const [existing] = await db.select({...getTableColumns(items),portraitUrl:sql<string>`''`}).from(items).where(eq(items.id, id)).limit(1);
 
   if (!existing || !session.campaign || existing.campaignId !== session.campaign.id) {
     return { error: "Предмет не найден." };
@@ -127,10 +130,13 @@ export async function updateItemAction(
     return { error: ownerProblem };
   }
 
+  const keepPortrait=(raw as {preservePortrait?:unknown})?.preservePortrait===true&&!parsed.value.portraitUrl;
+  if (!keepPortrait) {try { parsed.value.portraitUrl=await storeImage(parsed.value.portraitUrl,session.campaign.id); } catch {return {error:"Не удалось сохранить изображение. Повторите попытку."};}}
   await db
     .update(items)
     .set({
       ...parsed.value,
+      portraitUrl:keepPortrait?undefined:parsed.value.portraitUrl,
       ownerCharacterId: keepOwner?existing.ownerCharacterId:parsed.value.ownerCharacterId || null,
       updatedAt: new Date(),
     })
@@ -145,7 +151,7 @@ export async function deleteItemAction(formData: FormData): Promise<void> {
   const session = await requireSession();
   const id = String(formData.get("id") ?? "");
   const db = getDb();
-  const [existing] = await db.select().from(items).where(eq(items.id, id)).limit(1);
+  const [existing] = await db.select({...getTableColumns(items),portraitUrl:sql<string>`''`}).from(items).where(eq(items.id, id)).limit(1);
 
   if (
     existing &&

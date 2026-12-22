@@ -1,7 +1,9 @@
 "use client";
+import {ActionProgress} from "@/components/navigation-progress";
+
 
 import { useActionState } from "react";
-import Link from "next/link";
+import Link from "@/components/navigation-progress";
 import { registerAction } from "@/lib/actions/auth";
 import type { AuthState } from "@/lib/validation";
 import { Alert, Field, SubmitButton } from "@/components/form";
@@ -15,7 +17,7 @@ export default function RegisterPage() {
     <form
       action={formAction}
       className="folio-frame space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-xl shadow-black/20"
-    >
+    ><ActionProgress/>
       <div className="space-y-1">
         <h2 className="text-lg font-semibold">Регистрация</h2>
         <p className="text-sm text-zinc-400">Регистрация доступна по приглашению мастера.</p>
