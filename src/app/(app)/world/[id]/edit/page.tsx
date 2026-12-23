@@ -66,9 +66,11 @@ export default async function EditWorldArticlePage({
   const hiddenParent = Boolean(initial.parentId && !visibleArticleIds.has(initial.parentId));
   if (hiddenParent) initial.parentId = null;
   if (initial.raceId && !visibleArticleIds.has(initial.raceId)) initial.raceId = null;
-  initial.tagIds = links.tags.filter((row) => options.tags.some((tag) => tag.id === row.id)).map((row) => row.id);
+  const visibleTags = new Set(options.tags.map(tag => tag.id));
+  const visibleItems = new Set(options.items.map(item => item.id));
+  initial.tagIds = links.tags.filter(row => visibleTags.has(row.id)).map((row) => row.id);
   initial.characterIds = links.characters.map((row) => row.id);
-  initial.itemIds = links.items.filter((row) => options.items.some((item) => item.id === row.id)).map((row) => row.id);
+  initial.itemIds = links.items.filter(row => visibleItems.has(row.id)).map((row) => row.id);
   initial.deityIds = relationRows
     .filter((row) => row.kind === "DEITY")
     .map((row) => row.targetId);

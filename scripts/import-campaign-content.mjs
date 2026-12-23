@@ -5,6 +5,7 @@ import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { config } from 'dotenv';
 import postgres from 'postgres';
+import { jsonBatches } from './db-batches.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DATA = resolve(ROOT, 'data/campaign-content');
@@ -90,24 +91,44 @@ export async function loadContent(dataDir = DATA) {
 const TABLES = { meetings:'meetings', items:'items', world:'world_articles' };
 function rowLabel(kind,row) { return kind==='meetings' ? row.meetingDate : kind==='items' ? row.name : row.title; }
 function sourceKey(kind,row) { return kind==='meetings' ? row.meetingDate : String(row.catalogId); }
-function naturalMatch(kind, row, existing) {
-  if (kind==='meetings') return existing.meeting_date===row.meetingDate;
-  if (kind==='items') return [row.name,...(row.aliases??[])].some(n=>key(n)===key(existing.name));
-  if (key(existing.title)===key(row.title)) return true;
-  // Avoid duplicate race articles already titled with an explicit alternative name.
-  const aliases = [...(row.aliases??[]), ...(row.catalogId==='dark-elves'?['Тёмные эльфы (дроу)','Темные эльфы (дроу)']:[])];
-  return existing.type===row.type && aliases.some(n=>key(n)===key(existing.title));
+// Keep original encounter order, unique records and the existing rules:
+// exact title across types, aliases only within a matching world type.
+function indexExisting(kind, records) {
+  const ids = new Set(), byName = new Map(), byType = new Map();
+  function add(map, name, index) {
+    if (!map.has(name)) map.set(name, []);
+    map.get(name).push(index);
+  }
+  records.forEach((v, i) => {
+    ids.add(v.id);
+    add(byName, kind === 'meetings' ? v.meeting_date : key(kind === 'items' ? v.name : v.title), i);
+    if (kind === 'world') add(byType, v.type+'|'+key(v.title), i);
+  });
+  function matches(row) {
+    const primary = kind === 'meetings' ? row.meetingDate : key(rowLabel(kind,row));
+    const indices = new Set(byName.get(primary));
+    if (kind !== 'meetings') {
+      const aliases = [...(row.aliases ?? [])];
+      if (kind === 'world' && row.catalogId === 'dark-elves') aliases.push('Тёмные эльфы (дроу)');
+      for (const name of new Set(aliases.map(key))) {
+        const bucket = kind === 'items' ? byName.get(name) : byType.get(row.type+'|'+name);
+        for (const index of bucket ?? []) indices.add(index);
+      }
+    }
+    return [...indices].sort((a,b)=>a-b).map(i => records[i].id);
+  }
+  return {ids, matches};
 }
 /** Pure planner; deterministic identity wins over names/dates changed by the DM. */
 export function planContent(content,campaignId,existing) {
   const result = {};
   for (const kind of Object.keys(TABLES)) {
+    const index = indexExisting(kind,existing[kind]);
     result[kind] = content[kind].map(row=>{
       const id = stableId(campaignId,kind,sourceKey(kind,row));
-      const own = existing[kind].find(x=>x.id===id);
-      if (own) return {kind,row,id,status:'imported',label:rowLabel(kind,row)};
-      const matches = existing[kind].filter(x=>naturalMatch(kind,row,x));
-      if (matches.length) return {kind,row,id,status:'existing',matches:matches.map(x=>x.id),label:rowLabel(kind,row)};
+      if (index.ids.has(id)) return {kind,row,id,status:'imported',label:rowLabel(kind,row)};
+      const matches = index.matches(row);
+      if (matches.length) return {kind,row,id,status:'existing',matches,label:rowLabel(kind,row)};
       return {kind,row,id,status:'new',label:rowLabel(kind,row)};
     });
   }
@@ -195,24 +216,42 @@ export async function executeImport(sql,content,options={}) {
     const links=prepareLinks(plan); const result={campaign,author,visibility:options.publishWorld?'PUBLIC':'DRAFT',...summarize(plan,links)};
     if (!options.apply) return result;
     // All inserts happen under one transaction; exceptions roll back the entire batch.
-    for (const e of plan.meetings.filter(e=>e.status==='new')) {
-      await tx`insert into public.meetings (id,campaign_id,created_by,meeting_date,summary) values (${e.id},${campaign.id},${author.id},${e.row.meetingDate},${e.row.importSummary})`;
+    const fresh = kind => plan[kind].filter(e => e.status === 'new');
+    const meetings = fresh('meetings').map(({id,row}) => ({id,day:row.meetingDate,summary:row.importSummary}));
+    for (const {text} of jsonBatches(meetings)) {
+      await tx`insert into public.meetings(id,campaign_id,created_by,meeting_date,summary)
+        select id,${campaign.id},${author.id},day,summary from
+        jsonb_to_recordset(${text}::text::jsonb) as b(id uuid,day date,summary text)`;
     }
-    for (const e of plan.items.filter(e=>e.status==='new')) {
-      const i=e.row;
-      await tx`insert into public.items (id,campaign_id,created_by,name,kind,rarity,properties,description,weight,price_amount,price_coin,portrait_url,owner_character_id) values (${e.id},${campaign.id},${author.id},${i.name},${i.kind},${i.rarity??'varies'},${i.importProperties},${i.description},0,0,'gp',${i.portrait},null)`;
+    const items = fresh('items').map(({id,row}) => ({id,name:row.name,kind:row.kind,rarity:row.rarity??'varies',
+      properties:row.importProperties,description:row.description,portrait:row.portrait}));
+    for (const {text} of jsonBatches(items)) {
+      await tx`insert into public.items(id,campaign_id,created_by,name,kind,rarity,properties,description,weight,price_amount,price_coin,portrait_url,owner_character_id)
+        select id,${campaign.id},${author.id},name,kind,rarity,properties,description,0,0,'gp',portrait,null
+        from jsonb_to_recordset(${text}::text::jsonb) as b(id uuid,name text,kind text,rarity text,properties text,description text,portrait text)`;
     }
-    for (const e of plan.world.filter(e=>e.status==='new')) {
-      const w=e.row,{body,inline}=links.worldBodies.get(e.id);
-      // Bind JSON strings as text. A jsonb parameter can be JSON-encoded again
-      // by the standalone postgres client, turning arrays and maps into strings.
-      const [saved]=await tx`insert into public.world_articles (id,campaign_id,created_by,type,title,summary,body,visibility,parent_id,race_id,cover_url,images,inline_links) values (${e.id},${campaign.id},${author.id},${w.type},${w.title},${w.summary},${body},${result.visibility},null,null,${w.images[0]??''},${JSON.stringify(w.images)}::text::jsonb,${JSON.stringify(inline)}::text::jsonb)
-        returning jsonb_typeof(images) as gallery_type, jsonb_typeof(inline_links) as links_type`;
-      ensure(saved?.gallery_type==='array' && saved?.links_type==='object','Некорректный формат галереи или ссылок. Импорт отменён.');
+    const world = fresh('world').map(({id,row}) => ({id,type:row.type,title:row.title,summary:row.summary,
+      images:row.images,...links.worldBodies.get(id)}));
+    for (const {text,count} of jsonBatches(world)) {
+      const saved = await tx`insert into public.world_articles(id,campaign_id,created_by,type,title,summary,body,visibility,parent_id,race_id,cover_url,images,inline_links)
+        select id,${campaign.id},${author.id},type,title,summary,body,${result.visibility},null,null,coalesce(images->>0,''),images,"inline"
+        from jsonb_to_recordset(${text}::text::jsonb) as b(id uuid,type text,title text,summary text,body text,images jsonb,"inline" jsonb)
+        returning jsonb_typeof(images) as gallery_type,jsonb_typeof(inline_links) as links_type`;
+      ensure(saved.length===count && saved.every(row=>row.gallery_type==='array' && row.links_type==='object'),
+        'Некорректный формат галереи или ссылок. Импорт отменён.');
     }
-    for (const l of links.meetingWorld) await tx`insert into public.meeting_world_links (meeting_id,article_id) values (${l.meeting},${l.target}) on conflict do nothing`;
-    for (const l of links.meetingItems) await tx`insert into public.meeting_item_links (meeting_id,item_id) values (${l.meeting},${l.target}) on conflict do nothing`;
-    for (const l of links.relations) await tx`insert into public.world_relations (source_id,target_id,kind) values (${l.source},${l.target},'RELATED') on conflict do nothing`;
+    for (const {text} of jsonBatches(links.meetingWorld)) {
+      await tx`insert into public.meeting_world_links(meeting_id,article_id)
+        select meeting,target from jsonb_to_recordset(${text}::text::jsonb) as b(meeting uuid,target uuid) on conflict do nothing`;
+    }
+    for (const {text} of jsonBatches(links.meetingItems)) {
+      await tx`insert into public.meeting_item_links(meeting_id,item_id)
+        select meeting,target from jsonb_to_recordset(${text}::text::jsonb) as b(meeting uuid,target uuid) on conflict do nothing`;
+    }
+    for (const {text} of jsonBatches(links.relations)) {
+      await tx`insert into public.world_relations(source_id,target_id,kind)
+        select source,target,'RELATED' from jsonb_to_recordset(${text}::text::jsonb) as b(source uuid,target uuid) on conflict do nothing`;
+    }
     return result;
   });
 }

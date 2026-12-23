@@ -7,7 +7,7 @@ import {ActionProgress} from "@/components/navigation-progress";
 import type { ReactNode } from "react";
 import Link from "@/components/navigation-progress";
 import { usePathname } from "next/navigation";
-import { Home, LogOut, Mail } from "lucide-react";
+import { Home, LogOut } from "lucide-react";
 import type { Role } from "@/db/schema";
 import { logoutAction } from "@/lib/actions/auth";
 import { APP_NAME, MOBILE_NAV, SECTIONS } from "@/lib/sections";
@@ -16,7 +16,7 @@ import { CampaignEmblem, FolioMark } from "@/components/folio";
 type AppShellProps = {
   children: ReactNode;
   user: { displayName: string; email: string };
-  role: Role; unread:number;
+  role: Role; mail:ReactNode;
 };
 
 function isPersonal(path:string){
@@ -28,11 +28,10 @@ function isActivePath(pathname: string, href: string): boolean {
     pathname.startsWith(href) && !isPersonal(pathname);
 }
 
-export function AppShell({ children, user, role, unread }: AppShellProps) {
+export function AppShell({ children, user, role, mail }: AppShellProps) {
   const pathname = usePathname();
   const isHome = pathname === "/";
   const paper=isHome||pathname.startsWith("/game/")||pathname.startsWith("/characters")||pathname==="/heroes";
-  const mail=<Link className="mail24" href="/calendar/requests" aria-label={"Запросы · непрочитанных "+unread}><Mail size={20}/><span className="hidden lg:inline">Запросы</span>{unread>0&&<b>{unread}</b>}</Link>;
   const sections = SECTIONS.filter((section) => !section.dmOnly || role === "DM");
 
   return (
@@ -60,7 +59,7 @@ export function AppShell({ children, user, role, unread }: AppShellProps) {
           {sections.map((section) => (
             <Link
               key={section.href}
-              href={section.href} prefetch={null}
+              href={section.href}
               aria-current={isActivePath(pathname, section.href) ? "page" : undefined}
               className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition ${
                 isActivePath(pathname, section.href)
@@ -123,7 +122,7 @@ export function AppShell({ children, user, role, unread }: AppShellProps) {
               return (
                 <Link
                   key={item.href}
-                  href={item.href} prefetch={null}
+                  href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 border-t-2 py-2.5 text-center text-[10px] leading-tight transition min-[380px]:text-[11px] ${
                     active ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"

@@ -1,4 +1,5 @@
 "use client";
+import { Thumbnail } from "@/components/thumbnail";
 import {ActionProgress} from "@/components/navigation-progress";
 
 
@@ -130,7 +131,9 @@ function CheckboxGroup({
   empty: string;
 }) {
   const [query, setQuery] = useState("");
-  const visibleItems = items.filter((item) => selected.includes(item.id) || `${item.label} ${item.hint ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const chosen = new Set(selected);
+  const term = query.trim().toLowerCase();
+  const visibleItems = items.filter((item) => chosen.has(item.id) || `${item.label} ${item.hint ?? ""}`.toLowerCase().includes(term));
   return (
     <details className="rounded-xl border border-line bg-panel-2" open={selected.length ? true : undefined}>
       <summary className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-sm text-zinc-300 [&::-webkit-details-marker]:hidden">
@@ -150,8 +153,8 @@ function CheckboxGroup({
             >
               <input
                 type="checkbox"
-                checked={selected.includes(item.id)}
-                disabled={!selected.includes(item.id) && selected.length >= WORLD_LINK_LIMIT}
+                checked={chosen.has(item.id)}
+                disabled={!chosen.has(item.id) && selected.length >= WORLD_LINK_LIMIT}
                 onChange={() => onToggle(item.id)}
                 className="mt-0.5 size-4 shrink-0 accent-emerald-400"
               />
@@ -192,6 +195,9 @@ export function WorldArticleForm({
   const [refQuery,setRefQuery]=useState("");
   const [refError,setRefError]=useState("");
   const [value, setValue] = useState<WorldArticleInput>(initial);
+  const byId = useMemo(() => new Map(options.articles.map(a => [a.id, a])), [options.articles]);
+  const selectedTags = new Set(value.tagIds);
+  const references = useMemo(() => explicitWorldReferences(value.body), [value.body]);
   const [imageError, setImageError] = useState<string | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const newImageSize = (images: string[]) => images.reduce((sum, image) => sum + (initial.images.includes(image) ? 0 : image.length), 0);
@@ -211,15 +217,17 @@ export function WorldArticleForm({
 
   function insertReference(){
     const el=editor.current; if(!el)return;
-    const selected=options.articles.find(a=>a.id===refTarget&&a.id!==articleId);
+    const selected=refTarget===articleId?undefined:byId.get(refTarget);
     const label=(refText||el.value.slice(el.selectionStart,el.selectionEnd)||selected?.title||"").trim();
     if(!selected||!label||label.length>200||/[\[\]|\r\n]/.test(label)){setRefError("Выберите статью и текст до 200 символов без скобок, вертикальной черты или переносов.");return;}
     const key=crypto.randomUUID().replace(/-/g,"").slice(0,12);
     const start=el.selectionStart,end=el.selectionEnd;
     const marker=`[[${label}|ref-${key}]]`;
     const body=value.body.slice(0,start)+marker+value.body.slice(end);
-    if(body.length>WORLD_BODY_LIMIT||explicitWorldReferences(body).length>60){setRefError("Превышен лимит текста или 60 ссылок.");return;}
-    setValue(prev=>({...prev,body,inlineLinks:{...Object.fromEntries(Object.entries(prev.inlineLinks??{}).filter(([k])=>explicitWorldReferences(body).some(r=>r.key===k))),[key]:selected.id}}));setRefError("");setRefText("");
+    const refs = explicitWorldReferences(body);
+    const keys = new Set(refs.map(ref => ref.key));
+    if(body.length>WORLD_BODY_LIMIT||refs.length>60){setRefError("Превышен лимит текста или 60 ссылок.");return;}
+    setValue(prev=>({...prev,body,inlineLinks:{...Object.fromEntries(Object.entries(prev.inlineLinks??{}).filter(([k])=>keys.has(k))),[key]:selected.id}}));setRefError("");setRefText("");
     requestAnimationFrame(()=>{el.focus();el.setSelectionRange(start+marker.length,start+marker.length);});
   }
 
@@ -235,7 +243,7 @@ export function WorldArticleForm({
 
   function changeType(next: WorldArticleType) {
     setValue((previous) => {
-      const parent = options.articles.find((row) => row.id === previous.parentId);
+      const parent = byId.get(previous.parentId??"");
       return { ...previous, type: next,
         parentId: parent && worldParentTypes(next).includes(parent.type) ? parent.id : null,
         raceId: WORLD_RACE_FIELD_TYPES.has(next) ? previous.raceId : null,
@@ -248,7 +256,7 @@ export function WorldArticleForm({
   }
 
   function changeParent(id: string | null) {
-    const parent = options.articles.find((row) => row.id === id);
+    const parent = byId.get(id??"");
     setValue((previous) => ({ ...previous, parentId: id,
       raceId: WORLD_RACE_FIELD_TYPES.has(previous.type) && !previous.raceId && parent
         ? (parent.type === "RACE" ? parent.id : parent.raceId) : previous.raceId }));
@@ -452,8 +460,8 @@ export function WorldArticleForm({
           <input className={inputClass} value={refText} onChange={e=>setRefText(e.target.value)} placeholder="Отображаемый текст (необязательно)" aria-label="Отображаемый текст ссылки" maxLength={200}/>
           <button type="button" className="rounded-xl border border-accent/40 px-3 py-2 text-sm text-accent" disabled={!refTarget} onClick={insertReference}>Вставить ссылку</button>
           {refError&&<p role="alert" className="text-sm text-danger-ink">{refError}</p>}
-          {explicitWorldReferences(value.body).map((r,i)=><div key={i} className="flex items-center justify-between gap-2 text-xs"><span className="break-words">{r.label} → {options.articles.find(a=>a.id===value.inlineLinks?.[r.key])?.title??"Недоступная ссылка"}</span><button type="button" className="shrink-0 text-muted underline" onClick={()=>update("body",value.body.slice(0,r.index)+r.label+value.body.slice(r.index+r.raw.length))}>Убрать ссылку</button></div>)}
-          {!!explicitWorldReferences(value.body).length&&<details><summary className="cursor-pointer text-xs text-muted">Предпросмотр текста</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{worldPlainText(value.body)}</p></details>}
+          {references.map((r,i)=><div key={i} className="flex items-center justify-between gap-2 text-xs"><span className="break-words">{r.label} → {byId.get(value.inlineLinks?.[r.key]??"")?.title??"Недоступная ссылка"}</span><button type="button" className="shrink-0 text-muted underline" onClick={()=>update("body",value.body.slice(0,r.index)+r.label+value.body.slice(r.index+r.raw.length))}>Убрать ссылку</button></div>)}
+          {!!references.length&&<details><summary className="cursor-pointer text-xs text-muted">Предпросмотр текста</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{worldPlainText(value.body)}</p></details>}
         </div>
       </Section>
 
@@ -591,7 +599,7 @@ export function WorldArticleForm({
         ) : (
           <div className="flex flex-wrap gap-2">
             {options.tags.map((tag) => {
-              const checked = value.tagIds.includes(tag.id);
+              const checked = selectedTags.has(tag.id);
 
               return (
                 <label
@@ -630,7 +638,7 @@ export function WorldArticleForm({
                 key={`${index}-${source.slice(0, 32)}`}
                 className="relative overflow-hidden rounded-xl border border-line bg-panel-2"
               >
-                <img
+                <Thumbnail
                   src={source}
                   alt={`Изображение ${index + 1}`}
                   className="aspect-video w-full object-contain"

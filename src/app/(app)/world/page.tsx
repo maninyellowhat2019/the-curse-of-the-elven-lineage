@@ -1,3 +1,4 @@
+import { Thumbnail } from "@/components/thumbnail";
 import {FilterForm,FilterButton} from "@/components/filter-form";
 import { mediaUrl } from "@/lib/media-url";
 import { ChapterLabel } from "@/components/folio";
@@ -316,8 +317,8 @@ export default async function WorldPage({
                       className="folio-frame flex gap-3 rounded-2xl border border-line bg-panel p-3 transition hover:border-accent/70 sm:gap-4 sm:p-4"
                     >
                       {row.hasCover ? (
-                        <img
-                          src={mediaUrl("world",row.id,"cover","thumb",row.updatedAt)} loading="lazy" decoding="async"
+                        <Thumbnail
+                          src={mediaUrl("world",row.id,"cover","thumb",row.updatedAt)}
                           alt=""
                           className="size-20 shrink-0 rounded-xl object-cover sm:size-24"
                         />

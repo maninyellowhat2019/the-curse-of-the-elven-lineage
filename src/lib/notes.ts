@@ -1,4 +1,4 @@
-import { asc, eq, or } from "drizzle-orm";
+import { asc, eq, or, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { memberships, notes, users, type Note, type Role } from "@/db/schema";
 
@@ -10,7 +10,7 @@ export function canEditNote(viewer: Viewer, note: Pick<Note, "createdBy">): bool
 }
 
 /** Публичные заметки кампании и собственные личные — всё, что доступно пользователю. */
-export function visibleNotesFilter(viewer: Viewer) {
+export function visibleNotesFilter(viewer: Viewer | { userId: SQL<string> }) {
   return or(eq(notes.isPublic, true), eq(notes.createdBy, viewer.userId));
 }
 

@@ -28,7 +28,7 @@ import {
   canEditWorldArticle,
   canReadWorldArticle,
   isWorldId,
-  worldAncestorIds,
+  worldAncestorCheck,
   worldParentTypes,
   worldVisibilityFilter,
   WORLD_CHARACTER_LINK_TYPES,
@@ -131,7 +131,8 @@ async function validateParent(
   }
 
   const [parent] = await db
-    .select({ id: worldArticles.id, type: worldArticles.type })
+    .select({ id: worldArticles.id, type: worldArticles.type,
+      cycle: currentId ? worldAncestorCheck(session.campaign.id,currentId,parentId) : sql<boolean>`false` })
     .from(worldArticles)
     .where(
       and(
@@ -155,11 +156,7 @@ async function validateParent(
       return { ok: false, error: "Статья не может быть родителем самой себе." };
     }
 
-    const rows = await db.select({ id: worldArticles.id, parentId: worldArticles.parentId })
-      .from(worldArticles).where(eq(worldArticles.campaignId, session.campaign.id));
-    const cycle = worldAncestorIds(rows, parent.id).has(currentId);
-
-    if (cycle) {
+    if (parent.cycle) {
       return { ok: false, error: "Нельзя выбрать потомка в качестве родителя." };
     }
   }

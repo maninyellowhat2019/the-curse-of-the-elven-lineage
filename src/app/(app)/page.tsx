@@ -1,40 +1,22 @@
 import Link from "@/components/navigation-progress";
-import {and,desc,eq,lte,sql} from "drizzle-orm";
-import {getDb} from "@/db";
-import {characters as c,meetings,notes,noteFavorites,worldArticles,requests as r} from "@/db/schema";
-import {formatMeetingDate,todayIsoDate} from "@/lib/calendar";
-import {visibleNotesFilter} from "@/lib/notes";
-import {worldVisibilityFilter,WORLD_TYPE_LABEL} from "@/lib/world";
-import {requireSession} from "@/lib/auth";
-import {mediaUrl} from "@/lib/media-url";
-import {playColumns} from "@/lib/play-read";
+import {readDashboard} from "@/lib/game-pages";
+import {formatMeetingDate} from "@/lib/dates";
+import {WORLD_TYPE_LABEL} from "@/lib/world-meta";
+import {characterThumb} from "@/lib/media-url";
 import {PlayPanel} from "@/components/character/play-panel";
 import {Mail,CalendarDays,Star,Globe} from "lucide-react";
 import {Receipt} from "@/components/calendar/receipt";
 
 export const metadata={title:"Моя игра"};
 export default async function Dashboard({searchParams}:{searchParams:Promise<{saved?:string}>}){
-  const {campaign,user,role}=await requireSession();
-  if(!campaign)return <p>Кампания не найдена.</p>;
-  const viewer={userId:user.id,role},db=getDb(),id=campaign.id;
-  const [roster,[last],inbox,favorites,recent]=await Promise.all([
-    db.select({...playColumns,name:c.name,race:c.race,charClass:c.charClass,active:c.isActive,portrait:sql<boolean>`${c.portraitUrl}<>''`})
-      .from(c).where(and(eq(c.campaignId,id),eq(c.ownerId,user.id),eq(c.kind,"PC"))).orderBy(desc(c.isActive),desc(c.updatedAt)).limit(1),
-    db.select({id:meetings.id,date:meetings.meetingDate}).from(meetings)
-      .where(and(eq(meetings.campaignId,id),lte(meetings.meetingDate,todayIsoDate()))).orderBy(desc(meetings.meetingDate),desc(meetings.createdAt)).limit(1),
-    db.select({id:r.id,title:r.title,reopened:r.reopened}).from(r).where(and(eq(r.campaignId,id),eq(r.assignedTo,user.id),eq(r.status,"PENDING"),
-      sql`(${r.answer}='' or ${r.reopened})`)).orderBy(desc(r.updatedAt)).limit(3),
-    db.select({id:notes.id,title:notes.title}).from(noteFavorites).innerJoin(notes,eq(notes.id,noteFavorites.noteId))
-      .where(and(eq(noteFavorites.userId,user.id),eq(notes.campaignId,id),visibleNotesFilter(viewer))).orderBy(desc(notes.updatedAt)).limit(5),
-    db.select({id:worldArticles.id,title:worldArticles.title,type:worldArticles.type,updated:worldArticles.updatedAt}).from(worldArticles)
-      .where(and(eq(worldArticles.campaignId,id),worldVisibilityFilter(viewer))).orderBy(desc(worldArticles.updatedAt),desc(worldArticles.id)).limit(5),
-  ]);
+  const {campaignId,roster,meetings:[last],inbox,favorites,recent}=await readDashboard();
+  if(!campaignId)return <p>Кампания не найдена.</p>;
   const pc=roster[0];
   return <div className="space-y-4">
     <h1 className="title24 hidden lg:block">Моя игра</h1>
     <Receipt id={(await searchParams).saved} filtered/>
     <div className="dash24">
-      {pc?.active&&!pc.draftStep?<PlayPanel key={pc.id} initial={{...pc,portraitUrl:pc.portrait?mediaUrl("characters",pc.id,0,"full"):""}}/>:
+      {pc?.active&&!pc.draftStep?<PlayPanel key={pc.id} initial={{...pc,portraitUrl:characterThumb(pc.id,pc.portrait)}}/>:
         <section className="paper24 pad24 space-y-4 hero24">
           <h2>{pc?"Выберите активного героя":"Добро пожаловать, искатель приключений"}</h2>
           <p>В «Моих героях» можно продолжить черновик, изменить лист или выбрать персонажа для игры.</p>
@@ -64,7 +46,7 @@ export default async function Dashboard({searchParams}:{searchParams:Promise<{sa
       <section className="paper24 pad24 world24">
         <div className="heading24"><h2><Globe/>Обновления мира</h2><Link href="/world">Все →</Link></div>
         {recent.map(a=><Link key={a.id} href={"/world/"+a.id} className="row24">
-          <div>{a.title}<br/><small>{WORLD_TYPE_LABEL[a.type]} · {a.updated.toLocaleDateString("ru-RU")}</small></div>→</Link>)}
+          <div>{a.title}<br/><small>{WORLD_TYPE_LABEL[a.type]} · {new Date(a.updated).toLocaleDateString("ru-RU")}</small></div>→</Link>)}
         {!recent.length&&<p>Нет доступных статей.</p>}
       </section>
     </div>

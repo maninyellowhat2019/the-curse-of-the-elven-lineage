@@ -149,8 +149,26 @@ export function worldAncestorIds(rows: { id: string; parentId: string | null }[]
 export function worldRaceScope(rows: { id: string; type: WorldArticleType; parentId: string | null; raceId: string | null }[], raceId: string) {
   const visible = visibleWorldHierarchy(rows);
   if (!visible.some((row) => row.id === raceId && row.type === "RACE")) return { articleIds: [], habitatIds: [] };
-  const articleIds = visible.filter((row) => row.id === raceId || row.raceId === raceId ||
-    (WORLD_TREE_TYPES.includes(row.type) && worldAncestorIds(visible, row.id).has(raceId))).map((row) => row.id);
+  // Traverse only geographical ancestry. A raceId cross-link includes the
+  // record itself, but must not pull in the record's whole subtree.
+  const children = new Map<string, string[]>();
+  for (const { id, parentId } of visible) {
+    if (!parentId) continue;
+    const siblings = children.get(parentId) ?? [];
+    siblings.push(id);
+    children.set(parentId, siblings);
+  }
+  const descendants = new Set([raceId]);
+  const pending = [raceId];
+  while (pending.length) {
+    for (const id of children.get(pending.pop()!) ?? []) {
+      if (descendants.has(id)) continue;
+      descendants.add(id);
+      pending.push(id);
+    }
+  }
+  const articleIds = visible.filter(row => row.id === raceId || row.raceId === raceId ||
+    (WORLD_TREE_TYPES.includes(row.type) && descendants.has(row.id))).map(row => row.id);
   const included = new Set(articleIds);
   return { articleIds, habitatIds: visible.filter((row) => included.has(row.id) && (row.type === "RACE" || row.type === "LOCATION")).map((row) => row.id) };
 }

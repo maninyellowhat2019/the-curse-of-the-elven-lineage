@@ -1,8 +1,9 @@
 import {portraitVisible} from "@/lib/card";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { characters, items, worldArticles } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { characters, items, worldArticles, type Role } from "@/db/schema";
+import { sessionSource } from "@/lib/auth";
+import { timedRead } from "@/lib/performance";
 import { isWorldId, worldVisibilityFilter } from "@/lib/world";
 import { digest, getStored, inspectImage, parseReference, storageConfig, thumbnail } from "@/lib/media-storage.mjs";
 
@@ -12,24 +13,29 @@ export async function GET(request:Request,{params}:{params:Promise<{kind:string;
   const {kind,id,slot,variant}=await params;
   if (!isWorldId(id) || !["items","characters","world"].includes(kind) || !["thumb","full"].includes(variant)) return missing();
   if (kind==="world" ? !/^(?:cover|[0-5])$/.test(slot) : slot!=="0") return missing();
-  const session=await getSession();
-  if (!session?.campaign) return missing();
-  const campaignId=session.campaign.id, db=getDb();
-  const viewer={userId:session.user.id,role:session.role};
-  let value:string|undefined|null;
+  const viewer=await sessionSource();
+  if (!viewer) return missing();
+  const db=getDb();
+  const {campaignId: campaign}=viewer;
+  const userId=sql<string>`${viewer.userId}`;
   try {
-    if (kind==="items") {
-      const [row]=await db.select({value:items.portraitUrl}).from(items).where(and(eq(items.id,id),eq(items.campaignId,campaignId))).limit(1);
-      value=row?.value;
-    } else if (kind==="characters") {
-      const [row]=await db.select({value:characters.portraitUrl}).from(characters).where(and(eq(characters.id,id),eq(characters.campaignId,campaignId),portraitVisible(viewer.userId))).limit(1);
-      value=row?.value;
-    } else {
-      const image=slot==="cover" ? sql<string>`coalesce(nullif(${worldArticles.coverUrl},''),${worldArticles.images}->>0)` : sql<string>`${worldArticles.images}->>${Number(slot)}::int`;
-      const [row]=await db.select({value:image}).from(worldArticles).where(and(eq(worldArticles.id,id),eq(worldArticles.campaignId,campaignId),worldVisibilityFilter(viewer))).limit(1);
-      value=row?.value;
-    }
-    if (!value) return missing();
+    // One authorization check per request, including conditional requests.
+    // The session, campaign and visibility checks all run before ETag/Storage.
+    const worldImage=slot==="cover" ? sql<string>`coalesce(nullif(${worldArticles.coverUrl},''),${worldArticles.images}->>0)`
+      : sql<string>`${worldArticles.images}->>${Number(slot)}::int`;
+    const query=kind==="characters" ?
+      db.select({campaignId:campaign,value:characters.portraitUrl}).from(viewer)
+        .innerJoin(characters,eq(characters.campaignId,campaign))
+        .where(and(eq(characters.id,id),portraitVisible(userId))).limit(1)
+      : kind==="items" ?
+      db.select({campaignId:campaign,value:items.portraitUrl}).from(viewer)
+        .innerJoin(items,eq(items.campaignId,campaign)).where(eq(items.id,id)).limit(1)
+      : db.select({campaignId:campaign,value:worldImage}).from(viewer)
+        .innerJoin(worldArticles,eq(worldArticles.campaignId,campaign))
+        .where(and(eq(worldArticles.id,id),worldVisibilityFilter({userId,role:sql<Role>`${viewer.role}`}))).limit(1);
+    const [row]=await timedRead("media.access",query);
+    if (!row?.value || !row.campaignId) return missing();
+    const {value,campaignId}=row;
     const ref=parseReference(value,campaignId);
     // Browser can reuse bytes after server re-checks permissions; never shared/CDN cache.
     const etag='"'+digest(value+":"+variant+":v1")+'"';

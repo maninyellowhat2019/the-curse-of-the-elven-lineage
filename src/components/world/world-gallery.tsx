@@ -1,5 +1,6 @@
 "use client";
 
+import { Thumbnail } from "@/components/thumbnail";
 import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
 
@@ -26,7 +27,7 @@ export function WorldGallery({ images, originals, title }: { images: string[]; o
       </button>
       {images.length > 1 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {images.slice(1).map((source, i) => <button key={i} type="button" onClick={() => open(i + 1)} aria-label={`Увеличить изображение ${i + 2}`} className="overflow-hidden rounded border border-line bg-panel-2 p-1 hover:border-accent">
-          <img src={source} alt={`${title}: изображение ${i + 2}`} loading="lazy" className="aspect-video w-full object-contain" />
+          <Thumbnail src={source} alt={`${title}: изображение ${i + 2}`} className="aspect-video w-full object-contain" />
         </button>)}
       </div>}
       <dialog ref={dialog} onClose={()=>setOpened(false)} aria-label={`Галерея: ${title}`} onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close(); }}

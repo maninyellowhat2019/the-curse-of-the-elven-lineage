@@ -1,3 +1,4 @@
+import { Thumbnail } from "@/components/thumbnail";
 import Link,{ActionProgress} from "@/components/navigation-progress";
 import { PendingButton } from "@/components/pending-button";
 import { and,eq,desc,asc,sql } from "drizzle-orm";
@@ -27,7 +28,7 @@ export default async function Heroes({searchParams}:{searchParams:Promise<{error
     </div>
     {error&&<p className="err24" role="alert">{error==="duplicate"?"Не удалось скопировать. Проверьте лимит героев.":"Лист уже изменился. Откройте его заново."}</p>}
     {rows.map(v=><article className="paper24 p-4 flex flex-wrap items-center gap-3" key={v.id}>
-      {v.photo&&<img loading="lazy" className="size-16 rounded-lg object-cover" alt="" src={mediaUrl("characters",v.id,0,"thumb",v.updated)}/>}
+      {v.photo&&<Thumbnail className="size-16 rounded-lg object-cover" alt="" src={mediaUrl("characters",v.id,0,"thumb",v.updated)}/>}
       <div className="flex-1 min-w-36"><h2>{v.name}</h2><small>{v.kind==="NPC"?"NPC · ":v.active?"Активный · ":""}{v.step?"Черновик · шаг "+v.step:v.hidden?"Скрыт":"Виден группе"}</small></div>
       <div className="flex flex-wrap gap-2">
         {!v.step&&v.kind==="PC"&&<form action={setActiveCharacterAction}><ActionProgress/><input name="id" type="hidden" value={v.id}/><PendingButton className="btn24 primary24">{v.active?"К игре":"Сделать активным"}</PendingButton></form>}

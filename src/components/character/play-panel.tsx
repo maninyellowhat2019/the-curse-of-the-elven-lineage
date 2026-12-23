@@ -8,9 +8,15 @@ import {playCharacterAction} from "@/lib/actions/characters";
 import {playPatch,type PlayState} from "@/lib/character-play";
 import {proficiencyBonus,abilityModifier,formatModifier,spellSaveDc,spellAttackBonus} from "@/lib/dnd";
 import {restoration,rested,type Counter} from "@/lib/resources";
-import {CharacterSheet} from "./character-sheet";
-import {Roll} from "./roll";
+import dynamic from "next/dynamic";
 import type {Character} from "@/db/schema";
+
+const CharacterSheet=dynamic(()=>import("./character-sheet").then(m=>m.CharacterSheet),{
+  loading:()=><p role="status">Открываем лист…</p>,
+});
+const Roll=dynamic(()=>import("./roll").then(m=>m.Roll),{
+  loading:()=><p role="status">Подготавливаем проверку…</p>,
+});
 
 type Hero=PlayState & Pick<Character,"name"|"charClass"|"race"|"portraitUrl">;
 type Operation=Record<string,string>;
@@ -57,12 +63,25 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
     if(!initial.usesMagic&&tab==="Магия")go("Ход");
   },[initial,tab,modal]);
   useEffect(()=>{
-    const refresh=()=>{if(!locked.current&&!document.hidden)router.refresh()};
+    // A history restore can fire all three events. Skip refresh if we have
+    // left the game, and let an in-flight mutation finish without interruption.
+    let timer:number|undefined;
+    const refresh=()=>{
+      window.clearTimeout(timer);
+      if(!document.hidden&&!locked.current)timer=window.setTimeout(()=>{
+        if(!document.hidden&&!locked.current)router.refresh();
+      },100);
+    };
     document.addEventListener("visibilitychange",refresh);
     const restore=(event:PageTransitionEvent)=>{if(event.persisted)refresh()};
     window.addEventListener("pageshow",restore);
     window.addEventListener("popstate",refresh);
-    return ()=>{document.removeEventListener("visibilitychange",refresh);window.removeEventListener("pageshow",restore);window.removeEventListener("popstate",refresh)};
+    return ()=>{
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange",refresh);
+      window.removeEventListener("pageshow",restore);
+      window.removeEventListener("popstate",refresh);
+    };
   },[router]);
 
   const edit=`/characters/${c.id}/edit`,game="/game/"+c.id;
@@ -150,7 +169,7 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
     {!modal&&feedback}
     {!sheet?<><section className="paper24 active24">
       <div className="portrait24">
-        {c.portraitUrl?<img alt="" src={c.portraitUrl} fetchPriority="high"/>:<span aria-hidden>{c.name[0]}</span>}
+        {c.portraitUrl?<img alt="" src={c.portraitUrl} loading="lazy" decoding="async" fetchPriority="high"/>:<span aria-hidden>{c.name[0]}</span>}
         <Link href="/heroes" className="btn24">Мои герои ▾</Link>
         <div><h2>{c.name}</h2><p>{[c.race,c.charClass,c.level+" ур."].filter(Boolean).join(" · ")}</p></div>
       </div>

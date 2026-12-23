@@ -15,9 +15,13 @@ try {
     console.log("Таблиц нет.");
   }
 
-  for (const { table_name } of tables) {
-    const [{ n }] = await sql.unsafe(`select count(*)::int as n from "${table_name}"`);
-    console.log(`${table_name}: ${n}`);
+  if (tables.length) {
+    // All names are SQL identifiers supplied by the catalog and quoted by the driver.
+    const counts = tables.map(({table_name},i) =>
+      sql`select ${i}::int as position, count(*)::text as n from public.${sql(table_name)}`);
+    const union = counts.reduce((left,right) => sql`${left} union all ${right}`);
+    const result = await sql`${union} order by position`;
+    for (const {position,n} of result) console.log(`${tables[position].table_name}: ${n}`);
   }
 } finally {
   await sql.end({ timeout: 2 });

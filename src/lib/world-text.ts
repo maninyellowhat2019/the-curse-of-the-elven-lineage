@@ -1,33 +1,67 @@
 type TitleOption = { id: string; title: string };
 export type WorldTextPart = { text: string; targetId?: string };
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+type Branch = { children?: Map<string, Branch>; end?: { targetId?: string } };
+const word = /[\p{L}\p{N}\p{M}_]/u;
+
+// Single-code-point Unicode folding, without expanding ligatures or ß to "ss".
+function fold(char: string) {
+  if (char === "ı" || char === "İ") return char;
+  const upper = char.toUpperCase();
+  return [...upper].length === 1 ? upper.toLowerCase() : char.toLowerCase();
 }
 
-/** Only pass visible titles. Ambiguous names and self references remain plain text. */
-export function tokenizeWorldText(body: string, titles: TitleOption[], selfId: string): WorldTextPart[] {
-  const byTitle = new Map<string, { title: string; targetId?: string }>();
-  for (const item of titles) {
-    const title = item.title.trim();
+/** Build the dictionary once, even when explicit links split the text. */
+function indexTitles(titles: TitleOption[], selfId: string): Branch {
+  const root: Branch = {};
+  for (const { id, title: raw } of titles) {
+    const title = raw.trim();
     if (title.length < 3) continue;
-    const key = title.toLowerCase();
-    const previous = byTitle.get(key);
-    if (previous) previous.targetId = undefined;
-    else byTitle.set(key, { title, targetId: item.id === selfId ? undefined : item.id });
+    let node = root;
+    for (const char of title) {
+      const key = fold(char);
+      node.children ??= new Map();
+      let next = node.children.get(key);
+      if (!next) node.children.set(key, next = {});
+      node = next;
+    }
+    // A longer ambiguous title still suppresses a shorter nested match.
+    if (node.end) node.end.targetId = undefined;
+    else node.end = { targetId: id === selfId ? undefined : id };
   }
-  const alternatives = [...byTitle.values()].sort((a, b) => b.title.length - a.title.length);
-  if (!alternatives.length) return [{ text: body }];
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}\\p{M}_])(?:${alternatives.map((item) => escapeRegExp(item.title)).join("|")})(?![\\p{L}\\p{N}\\p{M}_])`, "giu");
-  const parts: WorldTextPart[] = [];
+  return root;
+}
+
+function appendText(text: string, root: Branch, parts: WorldTextPart[]) {
+  if (!root.children) { parts.push({ text }); return; }
+  const chars = Array.from(text);
+  const keys = chars.map(fold);
   let last = 0;
-  for (const match of body.matchAll(pattern)) {
-    const index = match.index ?? 0;
-    if (index > last) parts.push({ text: body.slice(last, index) });
-    parts.push({ text: match[0], targetId: byTitle.get(match[0].toLowerCase())?.targetId });
-    last = index + match[0].length;
+  for (let i = 0; i < chars.length; i++) {
+    if (i && word.test(chars[i - 1])) continue;
+    let node: Branch | undefined = root;
+    let end = i, targetId: string | undefined;
+    for (let j = i; j < chars.length; j++) {
+      node = node.children?.get(keys[j]);
+      if (!node) break;
+      if (node.end && (j + 1 === chars.length || !word.test(chars[j + 1]))) {
+        end = j + 1;
+        targetId = node.end.targetId;
+      }
+    }
+    if (end === i) continue;
+    if (last < i) parts.push({ text: chars.slice(last, i).join("") });
+    const label = chars.slice(i, end).join("");
+    parts.push({ text: label, targetId });
+    last = end;
+    i = end - 1;
   }
-  if (last < body.length) parts.push({ text: body.slice(last) });
+  if (last < chars.length) parts.push({ text: chars.slice(last).join("") });
+}
+
+export function tokenizeWorldText(body: string, titles: TitleOption[], selfId: string): WorldTextPart[] {
+  const parts: WorldTextPart[] = [];
+  appendText(body, indexTitles(titles, selfId), parts);
   return parts;
 }
 
@@ -39,15 +73,16 @@ export function worldPlainText(body:string){
  return body.replace(/\[\[([^\[\]|\r\n]{1,200})\|ref-[a-f0-9]{12}\]\]/g,"$1");
 }
 export function tokenizeExplicitWorldText(body:string,titles:TitleOption[],selfId:string,links:Record<string,string>):WorldTextPart[]{
+ const dictionary=indexTitles(titles,selfId);
  const visible=new Set(titles.map(t=>t.id)),parts:WorldTextPart[]=[];
  let last=0;
  for(const ref of explicitWorldReferences(body)){
-   if(ref.index>last)parts.push(...tokenizeWorldText(body.slice(last,ref.index),titles,selfId));
+   if(ref.index>last)appendText(body.slice(last,ref.index),dictionary,parts);
    const target=links[ref.key];
    parts.push({text:ref.label,targetId:target!==selfId&&visible.has(target)?target:undefined});
    last=ref.index+ref.raw.length;
  }
- if(last<body.length)parts.push(...tokenizeWorldText(body.slice(last),titles,selfId));
+ if(last<body.length)appendText(body.slice(last),dictionary,parts);
  return parts;
 }
 /** Only merge existing references by opaque key; validate every newly assigned target separately. */

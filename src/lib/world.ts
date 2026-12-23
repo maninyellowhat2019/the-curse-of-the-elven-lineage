@@ -1,5 +1,5 @@
 import { cardName } from "@/lib/card";
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   characters,
@@ -14,7 +14,7 @@ import {
 } from "@/db/schema";
 import { worldPlainText } from "./world-text";
 import { textExcerpt } from "./dates";
-import { canReadWorldVisibility, visibleWorldHierarchy, worldAncestorIds, worldPathFromOptions, WORLD_TREE_ORDER, WORLD_TREE_TYPES } from "./world-meta";
+import { canReadWorldVisibility, visibleWorldHierarchy, worldPathFromOptions, WORLD_TREE_ORDER, WORLD_TREE_TYPES } from "./world-meta";
 
 export * from "./world-meta";
 
@@ -74,12 +74,13 @@ export function canManageWorldTags(viewer: Viewer): boolean {
  * Видимые статьи: публичные всем, черновики — автору и мастеру,
  * секреты — только мастеру. Для мастера фильтра нет.
  */
-export function worldVisibilityFilter(viewer: Viewer) {
+export function worldVisibilityFilter(viewer: Viewer | { userId: SQL<string>; role: SQL<Role> }) {
   if (viewer.role === "DM") {
     return undefined;
   }
 
   return or(
+    typeof viewer.role === "string" ? undefined : sql`${viewer.role} = 'DM'`,
     eq(worldArticles.visibility, "PUBLIC"),
     and(eq(worldArticles.visibility, "DRAFT"), eq(worldArticles.createdBy, viewer.userId)),
   );
@@ -222,25 +223,34 @@ export function buildWorldTree(rows: WorldTreeRow[]): WorldTreeNode[] {
     nodes.set(row.id, { ...row, children: [] });
   }
 
-  const roots: WorldTreeNode[] = [];
-
-  for (const node of nodes.values()) {
-    const parent = node.parentId ? nodes.get(node.parentId) : undefined;
-
-    if (parent && !worldAncestorIds(rows, parent.id).has(node.id)) {
-      parent.children.push(node);
-    } else {
-      roots.push(node);
+  // A node has at most one parent. Mark just the cycle, never the path
+  // leading into it. As before every member of a cycle becomes a root.
+  const done = new Set<string>();
+  const cyclic = new Set<string>();
+  for (const start of nodes.keys()) {
+    if (done.has(start)) continue;
+    const chain = new Map<string, number>();
+    let id: string | null = start;
+    while (id && nodes.has(id) && !done.has(id) && !chain.has(id)) {
+      chain.set(id, chain.size);
+      id = nodes.get(id)!.parentId;
+    }
+    const cycleStart = id ? chain.get(id) : undefined;
+    for (const [member, index] of chain) {
+      done.add(member);
+      if (cycleStart !== undefined && index >= cycleStart) cyclic.add(member);
     }
   }
-
-  const sortNodes = (list: WorldTreeNode[]) => {
-    list.sort(compareTreeNodes);
-    list.forEach((item) => sortNodes(item.children));
-  };
-
-  sortNodes(roots);
-
+  const roots: WorldTreeNode[] = [];
+  for (const node of nodes.values()) {
+    const parent = node.parentId && nodes.get(node.parentId);
+    if (parent && !cyclic.has(node.id)) parent.children.push(node);
+    else roots.push(node);
+  }
+  roots.sort(compareTreeNodes);
+  for (const node of nodes.values()) {
+    if (node.children.length > 1) node.children.sort(compareTreeNodes);
+  }
   return roots;
 }
 
@@ -282,6 +292,21 @@ export async function countWorldChildren(parentId: string): Promise<number> {
   return row?.count ?? 0;
 }
 
+// Follow only the proposed parent's chain. UNION removes repeated vertices in
+// old, malformed cycles. Hidden ancestors count, but never leave the database.
+export function worldAncestorCheck(campaignId:string, ancestorId:string, candidateId:string) {
+  return sql<boolean>`exists (
+    with recursive path(id,parent_id) as (
+      select a.id,a.parent_id from ${worldArticles} a
+      where a.campaign_id=${campaignId} and a.id=${candidateId}
+      union
+      select a.id,a.parent_id from ${worldArticles} a
+      join path p on a.id=p.parent_id where a.campaign_id=${campaignId}
+    )
+    select 1 from path where id=${ancestorId}
+  )`;
+}
+
 /** Проверка, что кандидат в родители не является потомком текущей статьи. */
 export async function isWorldDescendant(
   campaignId: string,
@@ -289,9 +314,7 @@ export async function isWorldDescendant(
   ancestorId: string,
   candidateId: string,
 ): Promise<boolean> {
-  const rows = await getDb()
-    .select({ id: worldArticles.id, parentId: worldArticles.parentId })
-    .from(worldArticles)
-    .where(eq(worldArticles.campaignId, campaignId));
-  return worldAncestorIds(rows, candidateId).has(ancestorId);
+  const [row] = await getDb().execute<{found:boolean}>(
+    sql`select ${worldAncestorCheck(campaignId,ancestorId,candidateId)} as found`);
+  return row.found;
 }

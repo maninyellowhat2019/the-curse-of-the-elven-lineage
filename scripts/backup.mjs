@@ -44,8 +44,11 @@ try {
   // Один снапшот: при повторяющемся чтении все таблицы видят одно состояние базы,
   // иначе запись во время выгрузки может дать несогласованные данные.
   await sql.begin("isolation level repeatable read", async (tx) => {
-    for (const { table_name } of tables) {
-      const rows = await tx.unsafe(`select * from "${table_name}"`);
+    // One protocol batch. Keep native column decoders and the original dump format.
+    const results = tables.length ? await tx.batch(tables.map(({table_name}) =>
+      tx`select * from public.${tx(table_name)}`)) : [];
+    for (const [index, { table_name }] of tables.entries()) {
+      const rows = results[index];
       dump.tables[table_name] = rows;
       totalRows += rows.length;
       console.log(`${table_name}: ${rows.length}`);

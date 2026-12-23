@@ -1,3 +1,4 @@
+import { Thumbnail } from "@/components/thumbnail";
 import { cardName,itemOwnerVisible } from "@/lib/card";
 import {timedRead} from "@/lib/performance";
 import {Pagination} from "@/components/pagination";
@@ -223,7 +224,7 @@ export default async function ItemsPage({
                 >
                   <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-accent/30 bg-panel-2">
                     {item.hasPortrait ? (
-                      <img src={mediaUrl("items",item.id,0,"thumb",item.updatedAt)} loading="lazy" decoding="async" alt={item.name} className="size-full object-cover" />
+                      <Thumbnail src={mediaUrl("items",item.id,0,"thumb",item.updatedAt)} alt={item.name} className="size-full object-cover" />
                     ) : (
                       <ItemKindIcon kind={item.kind} className="size-6 text-accent" />
                     )}
