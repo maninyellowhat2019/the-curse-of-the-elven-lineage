@@ -1,0 +1,186 @@
+/* Folio — game and portrait pages. Keep the existing theme outside the workspace. */
+.area24 {
+  background:radial-gradient(ellipse at 38% 12%,#dacfaf,transparent 70%),linear-gradient(127deg,#cbbfa4,#b9b097);
+  color:#182f26;
+  --folio-ink:#1c3127;--folio-muted:#484a39;--folio-line:#ae9e7b;--folio-accent:#533c1d;
+  --folio-action-ink:#fff5da;--folio-accent-soft:#dacaab;--folio-danger:#822d18;
+  --color-panel:#e8dcc1;--color-panel-2:#efe5cc;
+  color-scheme:light;
+}
+.area24 main,.dialog24,.paper24{overflow-wrap:anywhere;min-width:0}
+.bar24,.dock24 {
+  background:#132e25;color:#efe6d0;--folio-ink:#efe6d0;--folio-muted:#dfd9c6;--folio-accent:#edc783;--folio-line:#6b6e52;
+}
+.mail24,.touch24,.heading24,.heading24 h2,.row24,.btn24,.toolbar24,.status24,.tabs24,.stats24 b,.card24 footer{
+  display:flex;align-items:center;gap:8px;
+}
+.mail24,.touch24,.btn24,.tabs24>*{min-height:44px;cursor:pointer}
+.mail24{padding:0 12px;color:#edca89;position:relative;font-size:14px}
+.mail24 b{background:#9e412d;color:#fff4db;font-size:11px;padding:3px 6px;border-radius:20px;line-height:1.15}
+.bar24 .mail24 b{position:absolute;right:3px;top:3px}
+.bar24 summary.btn24{border-radius:50%;background:#34503d;color:#e9cf90;justify-content:center;width:40px;height:40px;min-height:40px}
+.bar24 details[open] .paper24{margin-top:5px}
+.title24{font-size:clamp(34px,4vw,51px);font-weight:700;line-height:1.15;letter-spacing:-.03em;position:relative;padding:6px 0}
+.title24:after{content:"";position:absolute;inset:-26px 0 -12px 30%;pointer-events:none;background:url(/folio-valley.webp) 50% 50%/cover;mix-blend-mode:multiply;mask-image:radial-gradient(ellipse at center,#000 20%,transparent 73%);opacity:.64}
+.paper24,.preview24{
+  background:linear-gradient(128deg,#ebdfc4,#ded0b0);
+  border:1px solid #aa9670;border-radius:7px;box-shadow:0 3px 8px #46321324;
+  color:#1e3228;color-scheme:light;--folio-line:#ae9e7b;--folio-ink:#1e3228;--folio-accent:#67431d;
+}
+.paper24 :is(h1,h2),.preview24 h3{font-weight:700;font-size:clamp(23px,2.1vw,30px);line-height:1.1;letter-spacing:-.02em}
+.paper24 h1{font-size:clamp(28px,3vw,40px)}
+.pad24{padding:16px 19px}
+.btn24,.field24{border:1px solid #ad9a77;background:#ecdfbf;color:#21392f;border-radius:5px;padding:9px 13px;font-size:14px;font-weight:500;line-height:1.35;min-width:0}
+.btn24{justify-content:center;text-align:center;transition:background .16s,border-color .16s}
+.btn24:hover,.btn24:focus-visible{background:#f8ecd0;border-color:#785629}
+.primary24,.btn24[aria-current=step]{background:#214538;color:#fff0d4;border-color:#18392c}
+.primary24:hover,.primary24:focus-visible,.btn24[aria-current=step]:hover{background:#153126;color:#ffe0a6}
+.btn24:disabled,.editor24 button:disabled:not([aria-current]){opacity:.62;cursor:default}
+.field24{min-height:44px;font-size:16px;font-weight:400}
+.err24{color:#762817;border:1px solid #ab6e52;border-radius:6px;padding:12px;background:#ffe5cb}
+.save24{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:45;padding:7px 12px;border-radius:5px;background:#16332b;color:#fff1ce}
+.heading24,.row24,.toolbar24,.status24,.card24 footer{justify-content:space-between}
+.heading24,.toolbar24{flex-wrap:wrap}
+.heading24{padding-bottom:8px;margin-bottom:4px;border-bottom:1px solid #bba888}
+.heading24 h2 svg{width:20px;color:#815c2b;flex-shrink:0}
+.heading24>a,.touch24,.row24 b{font-size:14px;color:#254939;font-weight:600}
+.row24{padding:10px 0;border-bottom:1px solid #c0ae8c;min-height:44px;font-size:14px}
+.row24:last-child{border-bottom:0}
+.row24:hover,.touch24:hover,.heading24 a:hover{color:#784b16;text-decoration:underline}
+.row24 small,.card24 small{color:#655436}
+.dash24{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);grid-template-areas:"hero inbox" "hero last" "notes world";gap:18px}
+.hero24{grid-area:hero;align-self:start;min-width:0}
+.inbox24{grid-area:inbox}
+.last24{grid-area:last;display:flex;flex-direction:column;overflow:hidden}
+.last24>a{display:flex;align-items:center;gap:7px;min-height:48px;padding:10px 16px;font-size:14px;font-weight:500}
+.last24>a:first-child{background:linear-gradient(0deg,#0d241df7,#15261933),url(/folio-valley.webp) center/cover,#445a44;background-blend-mode:normal,multiply;color:#f8edd3;min-height:128px;flex:1;align-items:start;justify-content:end;flex-direction:column}
+.last24 small{letter-spacing:.13em;text-transform:uppercase;font-size:11px;font-weight:700;color:#edcd8b}
+.notes24{grid-area:notes}
+.world24{grid-area:world}
+.active24{display:grid;grid-template-columns:39% minmax(0,1fr);padding:13px;gap:15px}
+.portrait24,.image24{position:relative;overflow:hidden;background:radial-gradient(ellipse,#3a5847,#102b22);color:#f4d293;display:flex;justify-content:center;align-items:center}
+.portrait24{border-radius:5px;min-height:280px}
+.portrait24 img,.image24 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 30%}
+.portrait24:after,.image24:after{content:"";position:absolute;pointer-events:none;inset:7px;border:1px solid #e8c585a8;box-shadow:inset 0 0 0 2px #26190624}
+.portrait24>span,.image24>span{font:700 72px/1 var(--font-serif);position:absolute}
+.portrait24>div{position:absolute;bottom:0;left:0;right:0;color:#fff4e1;padding:52px 17px 18px;background:linear-gradient(0deg,#091d18 4%,transparent);font-size:14px}
+.portrait24 h2{font-size:clamp(31px,3vw,42px)}
+.portrait24 .btn24{position:absolute;top:12px;right:12px;background:#132b22ed;color:#f9efd6;font-size:13px;z-index:1}
+.main24{min-width:0;align-self:center}
+.stats24{display:grid;grid-template-columns:1fr .99fr 1.17fr 1.15fr;padding:10px 2px;background:#1a3b30;color:#f8edd3;border-radius:5px;font-size:clamp(11px,.88vw,14px);line-height:1.14;text-align:center}
+.stats24>*{padding:0 2px;border-right:1px solid #c1b07b61;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.stats24 button{border:0;cursor:pointer}
+.stats24 button[aria-pressed=true] b{color:#ffdc81}
+.stats24 b{font-weight:650;font-size:clamp(15px,1.15vw,19px);gap:3px;justify-content:center;flex-wrap:wrap}
+.stats24 svg{width:15px;height:15px;color:#e9be71}
+.meters24{padding:9px 0}
+.gauge24{display:grid;align-items:center;gap:6px;grid-template-columns:minmax(0,1fr) 44px 44px;min-height:50px}
+.gauge24 .btn24{padding:0;font-size:20px}
+.glabel24{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 7px;text-align:left;min-height:44px;font-size:14px;font-weight:600;padding-right:4px;cursor:pointer}
+.glabel24 span{grid-column:2}
+.glabel24 b{font-weight:650;font-size:18px;white-space:nowrap;grid-column:3}
+.glabel24 small{font-weight:400;font-size:13px;color:#59523f}
+.glabel24 i{grid-column:2/-1;display:block;height:6px;background:#c3b28e;border-radius:3px;align-self:start;overflow:hidden}
+.glabel24 i span{display:block;height:100%;transition:width .18s ease-out}
+.status24{border-top:1px solid #b6a580;font-size:13px;margin-top:8px;color:#534933}
+.status24 button{min-height:42px;cursor:pointer;flex:1}
+.status24 button+button{border-left:1px solid #b6a580}
+.dialog24{position:fixed;inset:0;width:min(94vw,465px);max-height:88dvh;overflow-y:auto;margin:auto;padding:20px}
+.dialog24::backdrop{background:#091712ad}
+.dialog24>div{margin-bottom:18px}
+.dialog24 .field24{display:block;width:100%;margin-top:6px}
+.dialog24 label{display:block;font-size:14px}
+.dialog24 .save24{position:static;display:block;transform:none}
+.tabs24{border-bottom:1px solid #a6926f;gap:20px;flex-wrap:wrap}
+.tabs24>*{border-bottom:3px solid transparent;display:inline-flex;align-items:center;font-size:15px}
+.tabs24 [aria-current=page]{border-color:#265141;font-weight:700}
+.playing24>fieldset{display:grid;grid-template-columns:minmax(320px,.9fr) minmax(0,1.45fr);gap:18px;align-items:start}
+.sticky24{position:sticky;top:16px}
+.sticky24 .meters24{padding:10px 16px 0}
+.sticky24 .stats24{border-radius:0}
+.sticky24 .tabs24{justify-content:space-around;gap:4px;padding:0 5px}
+.attack24{border-top:1px solid #b3a17d;padding-block:12px;white-space:pre-wrap}
+.attack24 summary,.playing24 button{cursor:pointer}
+.preview24{padding:20px;text-align:center}
+.preview24 img{width:min(100%,380px);max-height:360px;object-fit:contain;margin:0 auto 15px}
+.editor24 input,.editor24 select,.editor24 textarea{font-size:16px;min-width:0}
+.editor24 input[type=checkbox]{width:19px;height:19px}
+.catalog24{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.card24{display:flex;flex-direction:column;align-items:center;text-align:center;overflow:hidden;position:relative;transition:box-shadow .18s}
+.card24:is(:hover,:focus-visible){box-shadow:0 0 0 2px #886538,0 8px 18px #3a291738}
+.image24{width:100%;aspect-ratio:1.42}
+.image24 svg{opacity:.4;width:70%;height:85%}
+.image24>span{font-size:48px}
+.seal24{z-index:1;display:grid;place-items:center;width:45px;height:45px;margin:-23px auto 10px;border:2px solid #c7a86a;background:#17372b;color:#e4c283;border-radius:50%}
+.card24 h2,.card24 p{margin-inline:19px}
+.card24 h2{font-size:32px}
+.card24 p{margin-top:12px;font-size:14px;margin-bottom:15px}
+.card24 footer{margin:auto 16px 0;padding:13px 0;width:calc(100% - 32px);border-top:1px solid #b19d75;font-size:13px}
+.profile24{display:flex;gap:26px;align-items:start;padding:22px}
+.profile24>img{max-width:45%;max-height:74vh;object-fit:contain;border-radius:5px}
+.profile24>div{min-width:0;flex:1}
+@media(min-width:1024px) and (max-width:1240px){
+  .dash24{grid-template-columns:minmax(0,1fr) minmax(240px,.55fr);gap:12px}
+  .active24{display:block;padding:0;overflow:hidden}
+  .portrait24{min-height:190px}
+  .main24{padding:10px}
+  .catalog24{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:1023px){
+  .dash24{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"hero hero" "last inbox" "notes world"}
+  .catalog24{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sticky24{top:70px}
+}
+@media(max-width:759px){
+  .dash24{display:flex;flex-direction:column;gap:12px}
+  .dash24>*{width:100%}
+  .last24{order:-1;flex-direction:row;align-items:stretch}
+  .hero24{order:-2}
+  .last24>a,.last24>a:first-child{min-height:84px;gap:4px;justify-content:center;padding:9px 12px;font-size:13px}
+  .last24 h2{font-size:21px}
+  .last24 small{font-size:9px}
+  .catalog24{grid-template-columns:minmax(0,1fr);gap:15px}
+  .active24{display:block;padding:0;overflow:hidden}
+  .portrait24{min-height:clamp(142px,44vw,240px);border-radius:0}
+  .portrait24>span{font-size:54px}
+  .portrait24 .btn24{min-height:40px;padding:7px 10px}
+  .main24{padding:0 12px 12px}
+  .main24 .stats24{margin:0 -12px;border-radius:0}
+  .stats24{font-size:12px}
+  .stats24 b{font-size:16px}
+  .pad24{padding:10px 13px}
+  .profile24{flex-direction:column;gap:16px;padding:15px}
+  .profile24>img{max-width:100%;width:100%}
+  .toolbar24>*{width:100%}
+  .playing24>fieldset{display:block}
+  .sticky24{position:static}
+  .sticky24 .meters24{padding:6px 10px 0}
+  .tabs24{gap:16px}
+  .area24 main{padding-top:10px}
+  .title24{font-size:32px}
+  .title24:after{display:none}
+  .dash24 .inbox24 .heading24,.meters24{padding-bottom:4px}
+  .gauge24{min-height:48px}
+}
+@media (max-width:375px){
+  .stats24{font-size:10px}.stats24 b{font-size:14px}
+  .stats24 svg{width:12px}
+  .glabel24{gap:3px;font-size:13px}
+  .glabel24 b{font-size:15px}
+  .area24 main{padding-inline:10px}
+  .last24>a{padding-inline:7px}
+}
+@media(prefers-reduced-motion:reduce){.glabel24 i span,.btn24,.card24{transition:none}}
+
+.summary24{display:none}
+.editor24 details summary{list-style:none}
+.editor24 details summary:before{content:"＋";float:right;padding-left:4px}
+.editor24 details[open]>summary:before{content:"−"}
+.editor24 details summary .folio-section-title{display:inline}
+.btn24:focus-visible,.paper24 button:focus-visible,.tabs24 a:focus-visible,.field24:focus-visible{outline:2px solid #84551d;outline-offset:2px}
+@media(max-width:759px){
+  .summary24{position:fixed;top:61px;left:0;right:0;display:flex;align-items:center;gap:12px;padding:9px 14px;background:#224837;color:#ffefcf;z-index:15;box-shadow:0 2px 6px #0003;font-size:13px}
+  .summary24 span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto}
+  .summary24 b{flex-shrink:0}
+  .playing24 summary,.playing24 button,.editor24 :is(button,input,select,textarea){scroll-margin-block:125px 100px}
+}

@@ -1,3 +1,4 @@
+import { cardName,itemOwnerVisible } from "@/lib/card";
 import {ActionProgress} from "@/components/navigation-progress";
 import { mediaUrl } from "@/lib/media-url";
 import type { Metadata } from "next";
@@ -46,9 +47,9 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
   const { id } = await params;
   const [row] = await getDb()
-    .select({items:{...getTableColumns(items),portraitUrl:sql<string>`case when ${items.portraitUrl} <> '' then 'present' else '' end`},characters:{id:characters.id,name:characters.name,ownerId:characters.ownerId,isHidden:characters.isHidden}})
+    .select({items:{...getTableColumns(items),portraitUrl:sql<string>`case when ${items.portraitUrl} <> '' then 'present' else '' end`},characters:{id:characters.id,name:cardName,ownerId:characters.ownerId,isHidden:characters.isHidden}})
     .from(items)
-    .leftJoin(characters, and(eq(items.ownerCharacterId, characters.id),eq(characters.campaignId,session.campaign.id)))
+    .leftJoin(characters, and(eq(items.ownerCharacterId, characters.id),eq(characters.campaignId,session.campaign.id),itemOwnerVisible(session.user.id)))
     .where(eq(items.id, id))
     .limit(1);
   const item = row?.items;

@@ -1,3 +1,4 @@
+import { cardName } from "@/lib/card";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
@@ -160,7 +161,7 @@ export async function loadWorldTagsWithCounts(campaignId: string) {
 /** Персонажи кампании, которых можно связать со статьёй. */
 export async function loadWorldCharacterOptions(campaignId: string, viewer: Viewer) {
   return getDb()
-    .select({ id: characters.id, name: characters.name, kind: characters.kind })
+    .select({ id: characters.id, name: cardName, kind: characters.kind })
     .from(characters)
     .where(
       and(
@@ -168,7 +169,7 @@ export async function loadWorldCharacterOptions(campaignId: string, viewer: View
         or(eq(characters.isHidden, false), eq(characters.ownerId, viewer.userId)),
       ),
     )
-    .orderBy(asc(characters.name));
+    .orderBy(asc(cardName));
 }
 
 export async function loadWorldItemOptions(campaignId: string) {

@@ -1,3 +1,4 @@
+import { cardName } from "@/lib/card";
 import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
@@ -81,7 +82,7 @@ export async function loadWorldFormOptions(campaignId: string, viewer: Viewer) {
   const [row] = await worldRead("form.options", () => getDb().execute<{
     articles: string; tags: string; characters: string; items: string;
   }>(sql`select ${articleOptionsSql(campaignId, viewer)} as articles, ${tagsSql(campaignId)} as tags,
-    ${jsonRows(sql`select ${characters.id}, ${characters.name}, ${characters.kind}
+    ${jsonRows(sql`select ${characters.id}, ${cardName} as name, ${characters.kind}
       from ${characters} where ${characterVisibility(campaignId, viewer)}`)} as characters,
     ${jsonRows(sql`select ${items.id}, ${items.name}, ${items.kind}
       from ${items} where ${eq(items.campaignId, campaignId)}`)} as items
@@ -103,7 +104,7 @@ export async function loadWorldArticleLinks(campaignId: string, viewer: Viewer, 
     ${jsonRows(sql`select ${worldTags.id}, ${worldTags.name} from ${worldArticleTags}
       inner join ${worldTags} on ${worldTags.id} = ${worldArticleTags.tagId}
       where ${and(eq(worldArticleTags.articleId, id), eq(worldTags.campaignId, campaignId))}`)} as tags,
-    ${jsonRows(sql`select ${characters.id}, ${characters.name}, ${characters.kind} from ${worldCharacterLinks}
+    ${jsonRows(sql`select ${characters.id}, ${cardName} as name, ${characters.kind} from ${worldCharacterLinks}
       inner join ${characters} on ${characters.id} = ${worldCharacterLinks.characterId}
       where ${and(eq(worldCharacterLinks.articleId, id), characterVisibility(campaignId, viewer))}`)} as characters,
     ${jsonRows(sql`select ${items.id}, ${items.name}, ${items.kind} from ${worldItemLinks}

@@ -1,95 +1,72 @@
-import type { Metadata } from "next";
 import Link from "@/components/navigation-progress";
-import { and,desc,eq } from "drizzle-orm";
-import { getDb } from "@/db";
-import { characters,meetings,notes,noteFavorites,worldArticles } from "@/db/schema";
-import { requestCounts,formatMeetingDate } from "@/lib/calendar";
-import { visibleNotesFilter } from "@/lib/notes";
-import { worldVisibilityFilter, WORLD_TYPE_LABEL } from "@/lib/world";
-import { UserRound, Mail, CalendarDays, Star, ChevronRight } from "lucide-react";
-import { requireSession } from "@/lib/auth";
-import { APP_NAME, SECTIONS } from "@/lib/sections";
-import { CampaignEmblem, FolioMark } from "@/components/folio";
+import {and,desc,eq,lte,sql} from "drizzle-orm";
+import {getDb} from "@/db";
+import {characters as c,meetings,notes,noteFavorites,worldArticles,requests as r} from "@/db/schema";
+import {formatMeetingDate,todayIsoDate} from "@/lib/calendar";
+import {visibleNotesFilter} from "@/lib/notes";
+import {worldVisibilityFilter,WORLD_TYPE_LABEL} from "@/lib/world";
+import {requireSession} from "@/lib/auth";
+import {mediaUrl} from "@/lib/media-url";
+import {playColumns} from "@/lib/play-read";
+import {PlayPanel} from "@/components/character/play-panel";
+import {Mail,CalendarDays,Star,Globe} from "lucide-react";
+import {Receipt} from "@/components/calendar/receipt";
 
-export const metadata: Metadata = { title: { absolute: APP_NAME } };
-
-export default async function DashboardPage() {
-  const session=await requireSession();
-  const {role}=session;
-  const viewer={userId:session.user.id,role};
-  const campaign=session.campaign?.id;
-  const db=campaign?getDb():null;
-  const [active,last,counts,favorites,recent]=db&&campaign?await Promise.all([
-    db.select({id:characters.id,name:characters.name,hpCurrent:characters.hpCurrent,hpMax:characters.hpMax}).from(characters).where(and(eq(characters.campaignId,campaign),eq(characters.ownerId,session.user.id),eq(characters.kind,"PC"),eq(characters.isActive,true))).limit(1),
-    db.select({id:meetings.id,date:meetings.meetingDate}).from(meetings).where(eq(meetings.campaignId,campaign)).orderBy(desc(meetings.meetingDate),desc(meetings.createdAt)).limit(1),
-    requestCounts(campaign,session.user.id),
-    db.select({id:notes.id,title:notes.title}).from(noteFavorites).innerJoin(notes,eq(notes.id,noteFavorites.noteId)).where(and(eq(noteFavorites.userId,session.user.id),eq(notes.campaignId,campaign),visibleNotesFilter(viewer))).orderBy(desc(notes.updatedAt)).limit(5),
-    db.select({id:worldArticles.id,title:worldArticles.title,type:worldArticles.type,updated:worldArticles.updatedAt}).from(worldArticles).where(and(eq(worldArticles.campaignId,campaign),worldVisibilityFilter(viewer))).orderBy(desc(worldArticles.updatedAt),desc(worldArticles.id)).limit(5)
-  ]):[[],[],{active:0,unread:0},[],[]] as const;
-  const pc=active[0],meeting=last[0];
-  const quick=[
-    {title:"Мой персонаж",href:pc?`/characters/${pc.id}`:"/characters?mine=1",detail:pc?`${pc.name} · HP ${pc.hpCurrent}/${pc.hpMax}`:"Выберите активного персонажа",icon:UserRound},
-    {title:"Запросы",href:counts.unread?"/calendar/requests?view=unread":"/calendar/requests",detail:`Активных: ${counts.active} · новых: ${counts.unread}`,icon:Mail},
-    {title:"Последняя игра",href:meeting?`/calendar/${meeting.id}`:"/calendar",detail:meeting?formatMeetingDate(meeting.date):"Встреч пока нет",icon:CalendarDays},
-    {title:"Избранные заметки",href:"/notes?view=favorites",detail:favorites.length?"Открыть архив избранного":"Добавьте важные заметки",icon:Star}
-  ];
-  const sections = SECTIONS.filter((section) => !section.dmOnly || role === "DM");
-
-  return (
-    <div className="space-y-8">
-      <section className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel px-5 py-8 text-center sm:px-8 sm:py-12">
-        <CampaignEmblem className="mx-auto size-28 text-accent sm:size-32" />
-        <h1 className="mx-auto mt-3 max-w-3xl break-words font-serif text-4xl font-semibold leading-[1.05] text-ink sm:text-6xl">
-          {APP_NAME}
-        </h1>
-        <div aria-hidden="true" className="mx-auto my-5 flex max-w-64 items-center justify-center gap-3 text-accent">
-          <span className="h-px flex-1 bg-line" />
-          <FolioMark kind="star" className="size-6" />
-          <span className="h-px flex-1 bg-line" />
-        </div>
-        <p className="text-sm text-muted">
-          Добро пожаловать, искатель приключений
-        </p>
+export const metadata={title:"Моя игра"};
+export default async function Dashboard({searchParams}:{searchParams:Promise<{saved?:string}>}){
+  const {campaign,user,role}=await requireSession();
+  if(!campaign)return <p>Кампания не найдена.</p>;
+  const viewer={userId:user.id,role},db=getDb(),id=campaign.id;
+  const [roster,[last],inbox,favorites,recent]=await Promise.all([
+    db.select({...playColumns,name:c.name,race:c.race,charClass:c.charClass,active:c.isActive,portrait:sql<boolean>`${c.portraitUrl}<>''`})
+      .from(c).where(and(eq(c.campaignId,id),eq(c.ownerId,user.id),eq(c.kind,"PC"))).orderBy(desc(c.isActive),desc(c.updatedAt)).limit(1),
+    db.select({id:meetings.id,date:meetings.meetingDate}).from(meetings)
+      .where(and(eq(meetings.campaignId,id),lte(meetings.meetingDate,todayIsoDate()))).orderBy(desc(meetings.meetingDate),desc(meetings.createdAt)).limit(1),
+    db.select({id:r.id,title:r.title,reopened:r.reopened}).from(r).where(and(eq(r.campaignId,id),eq(r.assignedTo,user.id),eq(r.status,"PENDING"),
+      sql`(${r.answer}='' or ${r.reopened})`)).orderBy(desc(r.updatedAt)).limit(3),
+    db.select({id:notes.id,title:notes.title}).from(noteFavorites).innerJoin(notes,eq(notes.id,noteFavorites.noteId))
+      .where(and(eq(noteFavorites.userId,user.id),eq(notes.campaignId,id),visibleNotesFilter(viewer))).orderBy(desc(notes.updatedAt)).limit(5),
+    db.select({id:worldArticles.id,title:worldArticles.title,type:worldArticles.type,updated:worldArticles.updatedAt}).from(worldArticles)
+      .where(and(eq(worldArticles.campaignId,id),worldVisibilityFilter(viewer))).orderBy(desc(worldArticles.updatedAt),desc(worldArticles.id)).limit(5),
+  ]);
+  const pc=roster[0];
+  return <div className="space-y-4">
+    <h1 className="title24 hidden lg:block">Моя игра</h1>
+    <Receipt id={(await searchParams).saved} filtered/>
+    <div className="dash24">
+      {pc?.active&&!pc.draftStep?<PlayPanel key={pc.id} initial={{...pc,portraitUrl:pc.portrait?mediaUrl("characters",pc.id,0,"full"):""}}/>:
+        <section className="paper24 pad24 space-y-4 hero24">
+          <h2>{pc?"Выберите активного героя":"Добро пожаловать, искатель приключений"}</h2>
+          <p>В «Моих героях» можно продолжить черновик, изменить лист или выбрать персонажа для игры.</p>
+          <div className="flex flex-wrap gap-2">
+            {!pc&&<Link className="btn24 primary24" href="/characters/new">Создать героя</Link>}
+            <Link className="btn24" href="/heroes">Мои герои →</Link>
+          </div>
+        </section>}
+      <section id="inbox" className="paper24 pad24 inbox24">
+        <div className="heading24"><h2><Mail/>Запросы</h2><Link href="/calendar/requests">Все →</Link></div>
+        {inbox.map(v=><Link className="row24" key={v.id} href={`/calendar/requests/${v.id}?from=home`}>
+          <div><small>{v.reopened?"Снова в работе":"Ждёт ответа"}</small><p>{v.title}</p></div><b>Ответить</b></Link>)}
+        {!inbox.length&&<p>Нет вопросов без ответа.</p>}
+        <Link className="touch24" href="/calendar/requests/new">＋ Новый запрос</Link>
       </section>
-
-      {campaign&&<><section>
-        <h2 className="folio-section-title mb-3 font-serif text-2xl font-semibold">Быстрый доступ</h2>
-        <div className="grid gap-3 sm:grid-cols-2">{quick.map(q=><Link key={q.title} href={q.href} className="folio-frame folio-paper-shadow flex min-w-0 items-center gap-3 rounded-2xl border border-line bg-panel p-4 hover:border-accent/60"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><q.icon className="size-5"/></span><span className="min-w-0 flex-1"><span className="block font-serif text-lg font-semibold">{q.title}</span><span className="block break-words text-xs text-muted">{q.detail}</span></span><ChevronRight className="size-4 shrink-0 text-muted"/></Link>)}</div>
-        {!!favorites.length&&<div className="mt-3 rounded-xl border border-line bg-panel p-3"><h3 className="mb-1 text-xs font-medium uppercase text-muted">Избранное</h3><div className="flex flex-wrap gap-2">{favorites.map(n=><Link key={n.id} href={`/notes/${n.id}`} className="rounded-lg border border-line px-3 py-2 text-sm text-accent break-words">{n.title}</Link>)}</div></div>}
+      <section className="paper24 last24">
+        <Link href={last?"/calendar/"+last.id:"/calendar"}><small>Последняя игра</small>
+          <h2>{last?formatMeetingDate(last.date):"Встреч ещё нет"}</h2></Link>
+        <Link href="/calendar"><CalendarDays size={17}/>Календарь →</Link>
       </section>
-      <section>
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="folio-section-title min-w-0 flex-1 font-serif text-2xl font-semibold">Последние обновления мира</h2><Link href="/world" className="shrink-0 text-sm text-accent">Все статьи</Link></div>
-        <div className="folio-frame rounded-2xl border border-line bg-panel p-3">{recent.length?recent.map(a=><Link prefetch={false} key={a.id} href={`/world/${a.id}`} className="flex items-center gap-3 border-b border-line px-2 py-3 last:border-b-0 hover:text-accent"><FolioMark kind="star" className="size-5 shrink-0 text-accent"/><span className="min-w-0 flex-1"><span className="block break-words font-serif text-lg font-semibold">{a.title}</span><span className="text-xs text-muted">{WORLD_TYPE_LABEL[a.type]} · {a.updated.toLocaleDateString("ru-RU")}</span></span><ChevronRight className="size-4 shrink-0 text-muted"/></Link>):<p className="p-3 text-sm text-muted">Нет доступных статей. <Link className="text-accent" href="/world/new">Создать статью</Link></p>}</div>
-      </section></>}
-      <section>
-        <h2 className="folio-section-title mb-4 font-serif text-2xl font-semibold uppercase tracking-wider text-ink">Оглавление</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {sections.map((section) => (
-            <Link
-              key={section.href}
-              href={section.href}
-              className="folio-frame folio-paper-shadow group flex items-start gap-4 rounded-2xl border border-line bg-panel p-4 transition hover:border-accent/60 hover:bg-panel-2 sm:p-5"
-            >
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent-soft text-accent">
-                <FolioMark kind={section.ornament} className="size-7" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">Глава {section.chapter}</span>
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-serif text-xl font-semibold leading-tight tracking-wide">{section.label}</span>
-                  {section.status === "soon" ? (
-                    <span className="rounded-sm border border-line px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted">
-                      Скоро
-                    </span>
-                  ) : null}
-                </span>
-                <span className="mt-1 block text-sm text-muted">{section.description}</span>
-              </span>
-              <ChevronRight className="mt-1 size-4 shrink-0 text-muted transition group-hover:text-accent" />
-            </Link>
-          ))}
-        </div>
+      <section className="paper24 pad24 notes24">
+        <div className="heading24"><h2><Star/><Link href="/notes?view=favorites">Избранные заметки</Link></h2>
+          <Link className="touch24" href="/notes/new">＋ Новая заметка</Link></div>
+        {favorites.map(n=><Link className="row24" key={n.id} href={"/notes/"+n.id}>{n.title} <span>→</span></Link>)}
+        {!favorites.length&&<Link href="/notes" className="row24">Отметьте важные заметки звездой →</Link>}
+      </section>
+      <section className="paper24 pad24 world24">
+        <div className="heading24"><h2><Globe/>Обновления мира</h2><Link href="/world">Все →</Link></div>
+        {recent.map(a=><Link key={a.id} href={"/world/"+a.id} className="row24">
+          <div>{a.title}<br/><small>{WORLD_TYPE_LABEL[a.type]} · {a.updated.toLocaleDateString("ru-RU")}</small></div>→</Link>)}
+        {!recent.length&&<p>Нет доступных статей.</p>}
       </section>
     </div>
-  );
+  </div>
 }

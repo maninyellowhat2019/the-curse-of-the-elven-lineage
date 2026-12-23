@@ -1,6 +1,6 @@
-import { PlayPanel } from "./play-panel";
+
 import type { ReactNode } from "react";
-import { EyeOff, Shield } from "lucide-react";
+import { EyeOff } from "lucide-react";
 import type { Character } from "@/db/schema";
 import { FolioMark } from "@/components/folio";
 import type { FolioMarkKind } from "@/lib/sections";
@@ -8,16 +8,12 @@ import {
   ABILITIES,
   COINS,
   SKILLS,
-  SPELL_LEVELS,
   abilityModifier,
   formatModifier,
   passivePerception,
   proficiencyBonus,
   saveModifier,
   skillModifier,
-  spellAttackBonus,
-  spellLevelLabel,
-  spellSaveDc,
 } from "@/lib/dnd";
 
 function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "accent" }) {
@@ -36,10 +32,10 @@ function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "mute
 
 function Block({ title, children, ornament = "star" }: { title: string; children: ReactNode; ornament?: FolioMarkKind }) {
   return (
-    <section className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
-      <h2 className="folio-section-title mb-3 font-serif text-xl font-semibold uppercase tracking-wider text-ink"><FolioMark kind={ornament} className="size-5 text-accent" /><span>{title}</span></h2>
+    <details className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <summary className="cursor-pointer folio-section-title mb-3 font-serif text-xl font-semibold uppercase tracking-wider text-ink"><FolioMark kind={ornament} className="size-5 text-accent" /><span>{title}</span></summary>
       {children}
-    </section>
+    </details>
   );
 }
 
@@ -56,29 +52,15 @@ function TextBlock({ text }: { text: string }) {
   return <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{text}</p>;
 }
 
-export function CharacterSheet({
-  character,
-  privateVisible,
-  isOwner,
-}: {
-  character: Character;
-  privateVisible: boolean;
-  isOwner: boolean;
-}) {
+export function CharacterSheet({character}:{character:Character}){
+
   const prof = proficiencyBonus(character.level);
-  const spellDc = spellSaveDc(character.spellAbility, character.abilities, prof);
-  const spellAttack = spellAttackBonus(character.spellAbility, character.abilities, prof);
   const meta = [
     character.race,
     character.charClass ? `${character.charClass}${character.level ? `, ${character.level} ур.` : ""}` : "",
     character.subclass,
     character.background,
   ].filter(Boolean);
-
-  const groupedSpells = SPELL_LEVELS.map((level) => ({
-    level,
-    spells: character.spells.filter((spell) => spell.level === level),
-  })).filter((group) => group.spells.length > 0);
 
   return (
     <div className="space-y-4">
@@ -111,10 +93,10 @@ export function CharacterSheet({
             <div className="mt-3 flex flex-wrap gap-2">
               {character.age ? <Badge>Возраст: {character.age}</Badge> : null}
               {character.alignment ? <Badge>{character.alignment}</Badge> : null}
-              {character.kind === "PC" && privateVisible ? (
+              {character.kind === "PC" ? (
                 <Badge>Опыт: {character.experience}</Badge>
               ) : null}
-              <Badge>Бонус владения: {formatModifier(prof)}</Badge>
+              <Badge>Бонус мастерства: {formatModifier(prof)}</Badge>
             </div>
           </div>
         </div>
@@ -127,9 +109,6 @@ export function CharacterSheet({
         ) : null}
       </header>
 
-      {isOwner && <PlayPanel c={{id:character.id,revision:character.revision,hpCurrent:character.hpCurrent,hpMax:character.hpMax,hpTemp:character.hpTemp,inspiration:character.inspiration,conditions:character.conditions,concentration:character.concentration,deathSuccesses:character.deathSuccesses,deathFailures:character.deathFailures,spellSlots:character.spellSlots,spellSlotsUsed:character.spellSlotsUsed,level:character.level,hitDiceSpent:character.hitDiceSpent,abilities:character.abilities,saveProfs:character.saveProfs,skillProfs:character.skillProfs}}/>}
-      {privateVisible ? (
-        <>
           <Block title="Характеристики и навыки">
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {ABILITIES.map((ability) => {
@@ -201,7 +180,7 @@ export function CharacterSheet({
               })}
             </div>
             <p className="mt-3 text-xs text-muted">
-              Бонус навыка = модификатор характеристики + бонус владения. Экспертиза удваивает бонус владения.
+              Бонус навыка = модификатор характеристики + бонус мастерства. Экспертиза удваивает бонус мастерства.
             </p>
           </Block>
 
@@ -225,14 +204,6 @@ export function CharacterSheet({
               ))}
             </div>
           </Block>
-        </>
-      ) : character.kind === "PC" ? (
-        <div className="flex items-start gap-3 rounded-2xl border border-dashed border-line bg-panel p-4 text-sm text-muted">
-          <Shield className="mt-0.5 size-4 shrink-0 text-muted" />
-          Характеристики, здоровье, снаряжение и заметки видит только владелец персонажа.
-        </div>
-      ) : null}
-
       <Block title="Атаки" ornament="shield">
         {character.attacks.length === 0 ? (
           <p className="text-sm text-muted">Нет атак.</p>
@@ -247,52 +218,6 @@ export function CharacterSheet({
                 <span className="text-accent">{attack.bonus}</span>
                 <span className="text-ink">{attack.damage}</span>
                 <span className="text-muted">{attack.notes}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Block>
-
-      <Block title="Заклинания" ornament="moon">
-        {character.spellAbility !== "none" ? (
-          <p className="mb-3 text-sm text-muted">
-            Сл спасброска: <span className="text-ink">{spellDc}</span>
-            <span className="mx-2 text-muted">·</span>
-            Бонус атаки: <span className="text-ink">{spellAttack === null ? "—" : formatModifier(spellAttack)}</span>
-          </p>
-        ) : null}
-
-        {groupedSpells.length === 0 ? (
-          <p className="text-sm text-muted">Нет заклинаний.</p>
-        ) : (
-          <div className="space-y-4">
-            {groupedSpells.map((group) => (
-              <div key={group.level}>
-                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
-                  {spellLevelLabel(group.level)}
-                </p>
-                <div className="grid gap-2 md:grid-cols-2">
-                  {group.spells.map((spell, index) => {
-                    const details = [spell.castingTime, spell.range, spell.components, spell.duration].filter(Boolean);
-
-                    return (
-                      <article key={index} className="rounded-xl border border-line bg-panel-2 p-3">
-                        <p className="font-medium">
-                          {spell.name || "Без названия"}
-                          {spell.school ? <span className="font-normal text-muted"> · {spell.school}</span> : null}
-                        </p>
-                        {details.length > 0 ? (
-                          <p className="mt-0.5 text-xs text-muted">{details.join(" · ")}</p>
-                        ) : null}
-                        {spell.description ? (
-                          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink">
-                            {spell.description}
-                          </p>
-                        ) : null}
-                      </article>
-                    );
-                  })}
-                </div>
               </div>
             ))}
           </div>
@@ -317,7 +242,6 @@ export function CharacterSheet({
         </Block>
       ) : null}
 
-      {privateVisible ? (
         <Block title="Снаряжение" ornament="diamond">
           {character.equipment ? (
             <TextBlock text={character.equipment} />
@@ -334,9 +258,7 @@ export function CharacterSheet({
             ))}
           </div>
         </Block>
-      ) : null}
 
-      {isOwner ? (
         <Block title="Заметки" ornament="quill">
           {character.notes ? (
             <TextBlock text={character.notes} />
@@ -344,7 +266,6 @@ export function CharacterSheet({
             <p className="text-sm text-muted">Заметок пока нет.</p>
           )}
         </Block>
-      ) : null}
     </div>
   );
 }

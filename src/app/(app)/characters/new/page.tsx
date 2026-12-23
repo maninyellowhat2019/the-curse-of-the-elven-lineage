@@ -20,8 +20,8 @@ export default async function NewCharacterPage({
   return (
     <div className="space-y-5">
       <div>
-        <Link href="/characters" className="text-sm text-muted transition hover:text-ink">
-          ← Персонажи
+        <Link href="/heroes" className="text-sm text-muted transition hover:text-ink">
+          ← Мои герои
         </Link>
         <h1 className="mt-2 font-serif text-3xl font-semibold tracking-normal sm:text-4xl">
           {initialKind === "NPC" ? "Новый NPC" : "Новый персонаж"}

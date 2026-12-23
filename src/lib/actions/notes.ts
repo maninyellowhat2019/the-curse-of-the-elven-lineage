@@ -63,6 +63,7 @@ export async function createNoteAction(
     return { error: parsed.error };
   }
 
+  if(parsed.value.isPublic&&formData.get("publish")!=="yes")return {error:"Подтвердите публикацию заметки для всей группы."};
   const [created] = await getDb()
     .insert(notes)
     .values({
@@ -99,6 +100,7 @@ export async function updateNoteAction(
     return { error: "Нет прав на редактирование этой заметки." };
   }
 
+  if(parsed.value.isPublic&&!existing.isPublic&&formData.get("publish")!=="yes")return {error:"Подтвердите публикацию заметки для всей группы."};
   await getDb()
     .update(notes)
     .set({ ...parsed.value, updatedAt: new Date() })

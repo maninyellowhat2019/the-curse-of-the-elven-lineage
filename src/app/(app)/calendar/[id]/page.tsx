@@ -1,3 +1,5 @@
+import {sql} from "drizzle-orm";
+import {Receipt} from "@/components/calendar/receipt";
 import {ActionProgress} from "@/components/navigation-progress";
 import { MeetingLinks } from "@/components/calendar/meeting-links";
 import { loadMeetingLinks } from "@/lib/meeting-links";
@@ -29,7 +31,7 @@ export default async function MeetingPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string;saved?:string }>;
 }) {
   const session = await requireSession();
 
@@ -38,7 +40,7 @@ export default async function MeetingPage({
   }
 
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error,saved } = await searchParams;
   const viewer = { userId: session.user.id, role: session.role };
   const db = getDb();
 
@@ -68,6 +70,8 @@ export default async function MeetingPage({
     .select({
       id: requests.id,
       title: requests.title,
+      answer:sql<string>`left(${requests.answer},1)`,
+      reopened: requests.reopened,
       status: requests.status,
       isPublic: requests.isPublic,
       authorName: requestAuthor.displayName,
@@ -159,6 +163,7 @@ export default async function MeetingPage({
         )}
       </article>
       <MeetingLinks groups={linkGroups} id={meeting.id} revision={meeting.revision}/>
+      <Receipt id={saved} filtered={false}/>
 
       <section className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -187,18 +192,18 @@ export default async function MeetingPage({
           <div className="mt-3 space-y-2">
             {related.map((request) => (
               <div
-                key={request.id}
+                id={"request-"+request.id} key={request.id}
                 className="rounded-xl border border-line bg-panel-2 px-3 py-2.5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Link
-                    href={`/calendar/requests/${request.id}`}
+                    href={`/calendar/requests/${request.id}?from=meeting`}
                     className="min-w-0 flex-1 break-words text-sm font-medium transition hover:text-accent"
                   >
                     {request.title}
                   </Link>
                   <div className="flex flex-wrap gap-1.5">
-                    <RequestStatusBadge status={request.status} />
+                    <RequestStatusBadge answered={!!request.answer} reopened={request.reopened} status={request.status} />
                     <RequestVisibilityBadge isPublic={request.isPublic} />
                   </div>
                 </div>

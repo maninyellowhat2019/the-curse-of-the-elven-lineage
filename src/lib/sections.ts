@@ -1,4 +1,4 @@
-import { BookOpen, Calendar, Globe, Home, Package, Shield, User, type LucideIcon } from "lucide-react";
+import { BookOpen, Calendar, Globe, Home, Package, User, type LucideIcon } from "lucide-react";
 
 export type FolioMarkKind = "star" | "diamond" | "compass" | "quill" | "moon" | "shield";
 
@@ -67,20 +67,10 @@ export const SECTIONS: Section[] = [
     inMobileNav: false,
     status: "ready",
   },
-  {
-    href: "/dm",
-    chapter: "VI",
-    ornament: "shield",
-    label: "Кабинет мастера",
-    description: "Монстры, карты, сценарии битв и сюжетные заметки",
-    icon: Shield,
-    dmOnly: true,
-    status: "soon",
-  },
 ];
 
 export const MOBILE_NAV = [
-  { href: "/", label: "Главная", icon: Home, ornament: null },
+  { href: "/", label: "Моя игра", icon: Home, ornament: null },
   ...SECTIONS.filter((section) => section.inMobileNav).map((section) => ({
     href: section.href,
     label: section.label,

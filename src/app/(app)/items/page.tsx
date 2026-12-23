@@ -1,3 +1,4 @@
+import { cardName,itemOwnerVisible } from "@/lib/card";
 import {timedRead} from "@/lib/performance";
 import {Pagination} from "@/components/pagination";
 import {PAGE_SIZE,pageNumber} from "@/lib/pagination";
@@ -65,7 +66,7 @@ export default async function ItemsPage({
     const search = or(
       ilike(items.name, pattern),
       and(
-        ilike(characters.name, pattern),
+        ilike(cardName, pattern),
         or(eq(characters.isHidden, false), eq(characters.ownerId, session.user.id)),
       ),
     );
@@ -84,7 +85,7 @@ export default async function ItemsPage({
   }
 
   if(owner==="mine") conditions.push(eq(characters.ownerId,session.user.id));
-  else if(owner==="none") conditions.push(isNull(items.ownerCharacterId));
+  else if(owner==="none") conditions.push(isNull(characters.id));
   else if(owner) conditions.push(eq(items.ownerCharacterId,owner));
   const order = sort==="updated"?desc(items.updatedAt):sort==="price"?desc(sql`${items.priceAmount} * case ${items.priceCoin} when 'pp' then 1000 when 'gp' then 100 when 'ep' then 50 when 'sp' then 10 else 1 end`):sort==="rarity"?desc(sql`case ${items.rarity} when 'artifact' then 6 when 'legendary' then 5 when 'veryRare' then 4 when 'rare' then 3 when 'uncommon' then 2 when 'common' then 1 else 0 end`):asc(items.name);
   const rowsPromise=timedRead("items.list",getDb()
@@ -95,8 +96,8 @@ export default async function ItemsPage({
       rarity: items.rarity,
       hasPortrait: sql<boolean>`${items.portraitUrl} <> ''`,
       updatedAt: items.updatedAt,
-      ownerCharacterId: items.ownerCharacterId,
-      ownerName: characters.name,
+      ownerCharacterId: characters.id,
+      ownerName: cardName,
       ownerId: characters.ownerId,
       ownerHidden: characters.isHidden,
       weight: items.weight,
@@ -105,7 +106,7 @@ export default async function ItemsPage({
       createdBy: items.createdBy,
     })
     .from(items)
-    .leftJoin(characters, and(eq(items.ownerCharacterId, characters.id),eq(characters.campaignId,session.campaign.id),or(eq(characters.isHidden,false),eq(characters.ownerId,session.user.id))))
+    .leftJoin(characters, and(eq(items.ownerCharacterId, characters.id),eq(characters.campaignId,session.campaign.id),itemOwnerVisible(session.user.id)))
     .where(and(...conditions))
     .orderBy(order,asc(items.name),asc(items.id)).limit(PAGE_SIZE+1).offset((page-1)*PAGE_SIZE));
   const [owners,results]=await Promise.all([ownerOptions,rowsPromise]);

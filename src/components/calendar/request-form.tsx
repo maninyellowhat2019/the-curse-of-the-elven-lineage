@@ -88,6 +88,7 @@ export function RequestForm({
           </select>
         </Field>
 
+        {value.meetingId&&<p>Вопрос по игре · {meetingOptions.find(v=>v.id===value.meetingId)?.label}</p>}
         <Field label="Адресат" hint="Любой участник кампании, кроме вас. Мастер тоже может быть адресатом.">
           <select
             value={value.assignedTo}

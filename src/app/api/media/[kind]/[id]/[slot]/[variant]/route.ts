@@ -1,3 +1,4 @@
+import {portraitVisible} from "@/lib/card";
 import { and, eq, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters, items, worldArticles } from "@/db/schema";
@@ -21,7 +22,7 @@ export async function GET(request:Request,{params}:{params:Promise<{kind:string;
       const [row]=await db.select({value:items.portraitUrl}).from(items).where(and(eq(items.id,id),eq(items.campaignId,campaignId))).limit(1);
       value=row?.value;
     } else if (kind==="characters") {
-      const [row]=await db.select({value:characters.portraitUrl}).from(characters).where(and(eq(characters.id,id),eq(characters.campaignId,campaignId),or(eq(characters.isHidden,false),eq(characters.ownerId,viewer.userId)))).limit(1);
+      const [row]=await db.select({value:characters.portraitUrl}).from(characters).where(and(eq(characters.id,id),eq(characters.campaignId,campaignId),portraitVisible(viewer.userId))).limit(1);
       value=row?.value;
     } else {
       const image=slot==="cover" ? sql<string>`coalesce(nullif(${worldArticles.coverUrl},''),${worldArticles.images}->>0)` : sql<string>`${worldArticles.images}->>${Number(slot)}::int`;

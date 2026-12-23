@@ -1,3 +1,4 @@
+import type { Counter, OpenField } from "../lib/resources";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -93,7 +94,15 @@ export const characters = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     kind: text("kind").$type<EntityKind>().notNull().default("PC"),
     /** Скрыт от всех, кроме владельца. */
-    isHidden: boolean("is_hidden").notNull().default(false),
+    isHidden: boolean("is_hidden").notNull().default(true),
+    draftStep: integer("draft_step").notNull().default(0),
+    publicName: text("public_name").notNull().default(""),
+    publicBio: text("public_bio").notNull().default(""),
+    openFields: jsonb("open_fields").$type<OpenField[]>().notNull().default([]),
+    usesMagic: boolean("uses_magic").notNull().default(false),
+    manaMax: integer("mana_max").notNull().default(0),
+    mana: integer("mana").notNull().default(0),
+    counters: jsonb("counters").$type<Counter[]>().notNull().default([]),
 
     name: text("name").notNull(),
     age: text("age").notNull().default(""),
@@ -284,6 +293,7 @@ export const requests = pgTable(
     isPublic: boolean("is_public").notNull().default(false),
     status: text("status").$type<RequestStatus>().notNull().default("PENDING"),
     /** Ответ адресата. Один текст, его можно изменить. */
+    reopened: boolean("reopened").notNull().default(false),
     assigneeUnread: boolean("assignee_unread").notNull().default(true),
     authorUnread: boolean("author_unread").notNull().default(false),
     revision: integer("revision").notNull().default(0),

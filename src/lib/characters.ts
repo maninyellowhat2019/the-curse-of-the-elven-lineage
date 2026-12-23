@@ -22,17 +22,7 @@ export function canViewCharacter(
   return !character.isHidden;
 }
 
-/**
- * Характеристики, HP, снаряжение и заметки видит только владелец.
- * NPC — общие персонажи кампании, у них открыт весь лист.
- */
-export function canSeePrivateSheet(viewer: Viewer, character: Character): boolean {
-  if (isCharacterOwner(viewer, character)) {
-    return true;
-  }
-
-  return character.kind === "NPC";
-}
+export const canSeePrivateSheet = isCharacterOwner;
 
 export function canEditCharacter(viewer: Viewer, character: Character): boolean {
   return isCharacterOwner(viewer, character);

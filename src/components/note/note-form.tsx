@@ -52,6 +52,9 @@ export function NoteForm({
   }
   return (
     <form action={formAction} noValidate className="space-y-4"><ActionProgress/>
+      {value.isPublic&&!initial.isPublic&&<label className="paper24 pad24 flex items-center gap-2">
+        <input type="checkbox" name="publish" value="yes"/>Подтверждаю публикацию заметки для всей группы
+      </label>}
       <input type="hidden" name="payload" value={JSON.stringify(value)} />
       {noteId ? <input type="hidden" name="id" value={noteId} /> : null}
 
