@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { EyeOff } from "lucide-react";
 import type { Character } from "@/db/schema";
 import { FolioMark } from "@/components/folio";
+import Link from "@/components/navigation-progress";
 import type { FolioMarkKind } from "@/lib/sections";
 import {
   ABILITIES,
@@ -42,7 +43,7 @@ function TextBlock({ text }: { text: string }) {
   return <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{text}</p>;
 }
 
-export function CharacterSheet({character}:{character:Character}){
+export function CharacterSheet({character, onCheck}:{character:Character; onCheck:()=>void}){
 
   const prof = proficiencyBonus(character.level);
   const meta = [
@@ -99,6 +100,7 @@ export function CharacterSheet({character}:{character:Character}){
       </header>
 
           <Block title="Характеристики и навыки">
+            <button type="button" className="btn24 mb-3" onClick={onCheck}>Проверка</button>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {ABILITIES.map((ability) => {
                 const score = character.abilities[ability.key];
@@ -175,7 +177,7 @@ export function CharacterSheet({character}:{character:Character}){
 
       <Block title="Атаки" ornament="shield">
         {character.attacks.length === 0 ? (
-          <p className="text-sm text-muted">Нет атак.</p>
+          <Link className="row24" href={`/characters/${character.id}/edit?step=3`}>Добавить атаку →</Link>
         ) : (
           <div className="space-y-2">
             {character.attacks.map((attack, index) => (

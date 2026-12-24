@@ -20,6 +20,8 @@ const Roll=dynamic(()=>import("./roll").then(m=>m.Roll),{
 });
 
 type Hero=PlayState & Pick<Character,"name"|"charClass"|"race"|"portraitUrl"|"abilities"|"skillProfs"|"hitDice"|"darkvision">;
+const tabs = ["Лист", "Магия", "Ресурсы"] as const;
+type Tab = (typeof tabs)[number];
 type Operation=Record<string,string>;
 type Modal="hp"|"mana"|"temp"|"conditions"|"counter"|"rest"|"check";
 function Dialog({close,title,children}:{close:()=>void;title:string;children:ReactNode}){
@@ -58,10 +60,12 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
   },[sheet]);
   const [pending,busy]=useState(false),[error,fail]=useState(""),[modal,show]=useState<Modal|null>(null);
   const [editing,select]=useState<Counter>(),[amount,change]=useState("1");
-  const [tab,go]=useState(resources?"Ресурсы":"Ход"),[query,search]=useState("");
+  // Only the explicit “Все счётчики” shortcut requests a different initial tab.
+  const [tab,go]=useState<Tab>(resources ? "Ресурсы" : "Лист");
+  const [query,search]=useState("");
   useEffect(()=>{
     if(!modal&&!locked.current)set(prev=>initial.revision>=prev.revision?initial:prev);
-    if(!initial.usesMagic&&tab==="Магия")go("Ход");
+    if(!initial.usesMagic&&tab==="Магия")go("Лист");
   },[initial,tab,modal]);
   useEffect(()=>{
     // A history restore can fire all three events. Skip refresh if we have
@@ -196,17 +200,15 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
       <section className="paper24 sticky24">
         <div className="flex items-center justify-between gap-2 pad24"><h1>{c.name}</h1><Link href={edit} className="btn24">Изменить</Link></div>
         {stats}{meters}{combat}
-        <nav className="tabs24">{["Ход",...(c.usesMagic?["Магия"]:[]),"Ресурсы","Лист"].map(t=>
-          <button key={t} aria-current={tab===t?"page":undefined} onClick={()=>{go(t);window.scrollTo(0,0)}}>{t}</button>)}</nav>
+        <nav className="tabs24" aria-label="Разделы игрового листа">
+          {tabs.map(t => t === "Магия" && !c.usesMagic ? null : (
+            <button type="button" key={t} aria-current={tab===t?"page":undefined}
+              onClick={()=>{go(t);window.scrollTo(0,0)}}>{t}</button>
+          ))}
+        </nav>
       </section>
       <div className="space-y-3 min-w-0">
-        {tab==="Ход"&&<section className="paper24 pad24 space-y-3">
-          <h2>Атаки</h2>
-          {sheet.attacks.map((v,i)=><details className="attack24" key={i}><summary>{v.name||"Атака"} · {v.bonus} · {v.damage}</summary>{v.notes}</details>)}
-          {!sheet.attacks.length&&<Link className="row24" href={edit+"?step=3"}>Добавить атаку →</Link>}
-          <div className="flex gap-2 flex-wrap"><button className="btn24 flex-1" onClick={()=>open("check")}>Проверка</button>
-            <button className="btn24 flex-1" onClick={()=>open("rest")}>Отдых</button></div>
-        </section>}
+        {tab==="Лист"&&<CharacterSheet character={{...sheet,...c}} onCheck={()=>open("check")}/>}
         {tab==="Магия"&&c.usesMagic&&<section className="paper24 pad24 space-y-3"><h2>Заклинания</h2>
           {sheet.spellAbility!=="none"&&<p>Сложность {spellSaveDc(sheet.spellAbility,sheet.abilities,prof)} · Атака {formatModifier(spellAttackBonus(sheet.spellAbility,sheet.abilities,prof)??0)}</p>}
           <input type="search" className="field24 w-full" aria-label="Поиск заклинания" placeholder="Поиск заклинания" value={query} onChange={e=>search(e.target.value)}/>
@@ -216,8 +218,13 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
           </details>)}
           <Link href={edit+"?step=3"} className="row24">Изменить заклинания →</Link>
         </section>}
-        {tab==="Ресурсы"&&counters}
-        {tab==="Лист"&&<CharacterSheet character={{...sheet,...c}}/>}
+        {tab==="Ресурсы"&&<>
+          <div className="paper24 pad24 flex flex-wrap items-center justify-between gap-2">
+            <span>Кости хитов · {c.level-c.hitDiceSpent}/{c.level}</span>
+            <button type="button" className="btn24" onClick={()=>open("rest")}>Отдых</button>
+          </div>
+          {counters}
+        </>}
       </div>
     </>}
     </fieldset>
