@@ -256,7 +256,7 @@ export default async function ItemsPage({
                     <form action={deleteItemAction}><ActionProgress/>
                       <input type="hidden" name="id" value={item.id} />
                       <ConfirmDeleteButton
-                        message="Удалить предмет? Действие необратимо."
+                        kind="item" objectName={item.name}
                         title="Удалить предмет"
                         ariaLabel="Удалить предмет"
                         className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel-2 text-muted transition hover:border-danger/40 hover:text-danger-ink"

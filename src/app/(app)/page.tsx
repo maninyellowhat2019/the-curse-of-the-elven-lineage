@@ -18,11 +18,11 @@ export default async function Dashboard({searchParams}:{searchParams:Promise<{sa
     <div className="dash24">
       {pc?.active&&!pc.draftStep?<PlayPanel key={pc.id} initial={{...pc,portraitUrl:characterThumb(pc.id,pc.portrait)}}/>:
         <section className="paper24 pad24 space-y-4 hero24">
-          <h2>{pc?"Выберите активного героя":"Добро пожаловать, искатель приключений"}</h2>
-          <p>В «Моих героях» можно продолжить черновик, изменить лист или выбрать персонажа для игры.</p>
+          <h2>{pc?"Выберите основного героя":"Добро пожаловать, искатель приключений"}</h2>
+          <p>{pc?"Завершите создание героя и отметьте его основным в разделе «Мои герои».":"Здесь появятся показатели вашего героя и его игровые ресурсы."}</p>
           <div className="flex flex-wrap gap-2">
             {!pc&&<Link className="btn24 primary24" href="/characters/new">Создать героя</Link>}
-            <Link className="btn24" href="/heroes">Мои герои →</Link>
+            <Link className="btn24" href="/heroes">Мои герои</Link>
           </div>
         </section>}
       <section id="inbox" className="paper24 pad24 inbox24">

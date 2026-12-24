@@ -61,7 +61,7 @@ function TagRow({ tag }: { tag: { id: string; name: string; count: number } }) {
       <form action={deleteWorldTagAction} className="mt-2"><ActionProgress/>
         <input type="hidden" name="id" value={tag.id} />
         <ConfirmDeleteButton
-          message={`Удалить тег «${tag.name}»? Он исчезнет из всех статей.`}
+          kind="tag" objectName={tag.name}
           className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs text-red-300 transition hover:bg-red-500/20"
         >
           <Trash2 className="size-3.5" />

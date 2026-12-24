@@ -41,6 +41,7 @@ export async function readDashboard() {
   const userId = sql<string>`${viewer.userId}`;
   const role = sql<Role>`${viewer.role}`;
   const hero = { ...playColumns, name: c.name, race: c.race, charClass: c.charClass,
+    abilities: c.abilities, skillProfs: c.skillProfs, hitDice: c.hitDice, darkvision: c.darkvision,
     active: c.isActive, portrait: heroPortrait };
 
   const [data] = await timedRead("game.dashboard", getDb().select({

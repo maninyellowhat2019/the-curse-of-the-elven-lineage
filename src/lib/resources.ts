@@ -13,7 +13,6 @@ export function rested(counters: Counter[], kind: "short" | "long") {
   return counters.map(c => c.max !== null && (c.reset === "any" || c.reset === kind)
     ? {...c, current:c.max} : c);
 }
-export const publicFields = {
-  portrait: "Портрет", items: "Связь с предметами", race: "Раса", charClass: "Класс", level: "Уровень", age: "Возраст",
-} as const;
-export type OpenField = keyof typeof publicFields;
+
+// Legacy JSON values still stored on older rows. No longer part of the editor.
+export type OpenField = "portrait" | "items" | "race" | "charClass" | "level" | "age";

@@ -10,7 +10,6 @@ import {
   SKILLS,
   abilityModifier,
   formatModifier,
-  passivePerception,
   proficiencyBonus,
   saveModifier,
   skillModifier,
@@ -36,15 +35,6 @@ function Block({ title, children, ornament = "star" }: { title: string; children
       <summary className="cursor-pointer folio-section-title mb-3 font-serif text-xl font-semibold uppercase tracking-wider text-ink"><FolioMark kind={ornament} className="size-5 text-accent" /><span>{title}</span></summary>
       {children}
     </details>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="folio-ability-card min-w-0 rounded-xl border border-line bg-panel-2 px-3 py-3">
-      <p className="text-[11px] font-medium uppercase leading-tight tracking-wide text-muted">{label}</p>
-      <p className="folio-ability-score mt-1 break-words font-serif text-2xl font-bold leading-tight text-ink sm:text-3xl">{value}</p>
-    </div>
   );
 }
 
@@ -96,7 +86,6 @@ export function CharacterSheet({character}:{character:Character}){
               {character.kind === "PC" ? (
                 <Badge>Опыт: {character.experience}</Badge>
               ) : null}
-              <Badge>Бонус мастерства: {formatModifier(prof)}</Badge>
             </div>
           </div>
         </div>
@@ -165,9 +154,9 @@ export function CharacterSheet({character}:{character:Character}){
                                         : "bg-muted/55"
                                   }`}
                                 />
-                                <span className="truncate">{skill.label}</span>
+                                <span className="min-w-0">{skill.label}</span>
                               </span>
-                              <span className="ml-2 font-medium">
+                              <span className="ml-2 shrink-0 font-medium">
                                 {formatModifier(skillModifier(character.abilities, character.skillProfs, skill.key, prof))}
                               </span>
                             </li>
@@ -184,26 +173,6 @@ export function CharacterSheet({character}:{character:Character}){
             </p>
           </Block>
 
-          <Block title="Бой" ornament="shield">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Stat label="Хиты" value={`${character.hpCurrent} / ${character.hpMax}`} />
-              <Stat label="Временные хиты" value={character.hpTemp} />
-              <Stat label="КД" value={character.ac} />
-              <Stat label="Скорость" value={`${character.speed} фт.`} />
-              <Stat label="Инициатива" value={formatModifier(abilityModifier(character.abilities.dex))} />
-              <Stat label="Пассивное восприятие" value={passivePerception(character.abilities, character.skillProfs, prof)} />
-              <Stat label="Кости хитов" value={character.hitDice || "—"} />
-              <Stat label="Тёмное зрение" value={character.darkvision ? `${character.darkvision} фт.` : "—"} />
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              {character.inspiration ? <Badge tone="accent">Вдохновение</Badge> : null}
-              {character.exhaustion > 0 ? <Badge>Истощение: {character.exhaustion}</Badge> : null}
-              {character.conditions.map((condition) => (
-                <Badge key={condition}>{condition}</Badge>
-              ))}
-            </div>
-          </Block>
       <Block title="Атаки" ornament="shield">
         {character.attacks.length === 0 ? (
           <p className="text-sm text-muted">Нет атак.</p>

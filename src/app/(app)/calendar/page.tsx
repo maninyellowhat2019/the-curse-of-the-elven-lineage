@@ -195,7 +195,7 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
                     <form action={deleteMeetingAction}><ActionProgress/>
                       <input type="hidden" name="id" value={meeting.id} />
                       <ConfirmDeleteButton
-                        message="Удалить запись о встрече? Действие необратимо."
+                        kind="meeting" objectName={formatMeetingDate(meeting.meetingDate)}
                         title="Удалить встречу"
                         ariaLabel="Удалить встречу"
                         className="flex size-11 items-center justify-center rounded-lg border border-line bg-panel-2 text-muted transition hover:border-danger/40 hover:text-danger-ink"

@@ -85,7 +85,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
             <form action={deleteNoteAction}><ActionProgress/>
               <input type="hidden" name="id" value={row.id} />
               <ConfirmDeleteButton
-                message="Удалить заметку? Действие необратимо."
+                kind="note" objectName={row.title}
                 className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink transition hover:bg-danger/20"
               >
                 <Trash2 className="size-4" />

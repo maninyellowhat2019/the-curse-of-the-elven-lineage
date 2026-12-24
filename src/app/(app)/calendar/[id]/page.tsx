@@ -112,7 +112,7 @@ export default async function MeetingPage({
             <form action={deleteMeetingAction}><ActionProgress/>
               <input type="hidden" name="id" value={meeting.id} />
               <ConfirmDeleteButton
-                message="Удалить запись о встрече? Действие необратимо."
+                kind="meeting" objectName={formatMeetingDate(meeting.meetingDate)}
                 className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink transition hover:bg-danger/20"
               >
                 <Trash2 className="size-4" />

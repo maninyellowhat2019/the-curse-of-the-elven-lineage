@@ -20,7 +20,7 @@ export default async function Game({params,searchParams}:{params:Promise<{id:str
   const {tab}=await searchParams;
   const hero={...ch,portraitUrl:ch.portraitUrl?mediaUrl("characters",id,0,"full",ch.updatedAt):"",spellSlots:{},spellSlotsUsed:{}};
   return <div className="space-y-4">
-    <div className="flex items-center justify-between"><Link href="/">← Моя игра</Link><Link href="/heroes">Мои герои</Link></div>
+    <Link href="/heroes" className="touch24 w-fit">← Мои герои</Link>
     <PlayPanel key={id} initial={hero} sheet={hero} resources={tab==="resources"}/>
   </div>
 }

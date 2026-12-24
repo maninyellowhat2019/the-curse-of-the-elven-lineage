@@ -1,6 +1,5 @@
 import {isWorldId} from "@/lib/world-meta";
 import {ownCharacter} from "@/lib/play-read";
-import {ActionProgress} from "@/components/navigation-progress";
 import { mediaUrl } from "@/lib/media-url";
 import type { Metadata } from "next";
 import Link from "@/components/navigation-progress";
@@ -11,9 +10,7 @@ import { characters } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { canEditCharacter } from "@/lib/characters";
 import { characterToInput } from "@/lib/character-input";
-import { deleteCharacterAction } from "@/lib/actions/characters";
 import { CharacterForm } from "@/components/character/character-form";
-import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 
 export const metadata: Metadata = { title: "Редактирование персонажа" };
 
@@ -55,19 +52,6 @@ export default async function EditCharacterPage({ params,searchParams }: { param
         revision={character.revision}
         canChooseKind={false}
       />
-
-      <form action={deleteCharacterAction} className="rounded-2xl border border-line bg-panel p-4"><ActionProgress/>
-        <p className="text-sm font-medium">Удалить персонажа</p>
-        <p className="mt-1 text-sm text-muted">
-          Лист, заметки и история будут удалены без возможности восстановления.
-        </p>
-        <input type="hidden" name="revision" value={character.revision}/><input type="hidden" name="id" value={character.id} />
-        <div className="mt-3">
-          <ConfirmDeleteButton message="Удалить персонажа? Действие необратимо.">
-            Удалить персонажа
-          </ConfirmDeleteButton>
-        </div>
-      </form>
     </div>
   );
 }

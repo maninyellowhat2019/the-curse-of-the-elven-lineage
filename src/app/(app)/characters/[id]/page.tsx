@@ -30,7 +30,7 @@ export default async function Profile({params,searchParams}:{params:Promise<{id:
       {row.portrait&&<img alt={row.name} src={mediaUrl("characters",id,0,"full",row.updatedAt)}/>}
       <div className="space-y-4">
         <h1>{row.name}</h1>
-        <p>{[row.race,row.charClass,row.level&&row.level+" ур.",row.age&&"Возраст "+row.age].filter(Boolean).join(" · ")}</p>
+        <p>{[row.race,row.charClass,row.level&&row.level+" ур."].filter(Boolean).join(" · ")}</p>
         {row.publicBio&&<><h2>{row.kind==="NPC"?"Что знает группа":"Биография"}</h2><p className="whitespace-pre-wrap">{row.publicBio}</p></>}
         {articles.map(v=><Link className="row24" key={v.id} href={"/world/"+v.id}>{v.title} →</Link>)}
         {meetings.map(v=><Link className="row24" key={v.id} href={"/calendar/"+v.id}>Встреча · {formatMeetingDate(v.date)} →</Link>)}

@@ -27,7 +27,7 @@ function afterSave(id:string,step:number,data:FormData) : never {
   revalidatePath(`/game/${id}`);
   if(data.get("exit")==="1") redirect("/heroes");
   if(step) redirect(`/characters/${id}/edit?saved=${step}`);
-  redirect(data.get("activate")==="yes"?"/":`/game/${id}`);
+  redirect(`/game/${id}`);
 }
 
 function readPayload(formData: FormData): unknown {
@@ -124,7 +124,6 @@ export async function updateCharacterAction(
   const draftStep=existing.draftStep ? nextStep(formData) : 0;
   if(existing.draftStep>0&&!draftStep&&existing.draftStep!==4)
     return {error:"Перед завершением проверьте доступ на последнем шаге."};
-  const activate=existing.kind==="PC"&&!draftStep&&formData.get("activate")==="yes";
   const input=parsed.value;
   const saved=await db.transaction(async tx=>{
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${session.user.id}))`);
@@ -138,11 +137,6 @@ export async function updateCharacterAction(
       hitDiceSpent: Math.min(existing.hitDiceSpent,input.level),
       revision:existing.revision+1, updatedAt:new Date(),
     }).where(and(scope,eq(characters.revision,existing.revision))).returning({id:characters.id});
-    if(row&&activate) {
-      await tx.update(characters).set({isActive:false}).where(and(eq(characters.ownerId,session.user.id),
-        eq(characters.campaignId,existing.campaignId),eq(characters.kind,"PC"),eq(characters.isActive,true)));
-      await tx.update(characters).set({isActive:true}).where(scope);
-    }
     return row;
   });
   if(!saved) return {error:"Лист изменился на другом устройстве. Скопируйте правки перед обновлением.",conflict:true};
@@ -159,38 +153,29 @@ export async function deleteCharacterAction(formData: FormData): Promise<void> {
   redirect(deleted?"/heroes":"/heroes?error=stale");
 }
 
-export async function setActiveCharacterAction(formData: FormData) {
-  const session = await requireSession();
-  const id = formData.get("id");
-  if (!session.campaign || !isWorldId(id)) return;
-  await getDb().transaction(async tx => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${session.user.id}))`);
-    const scope = and(eq(characters.draftStep,0),eq(characters.campaignId,session.campaign!.id),eq(characters.ownerId,session.user.id),eq(characters.kind,"PC"));
-    const [target] = await tx.select({id:characters.id,isActive:characters.isActive}).from(characters).where(and(scope,eq(characters.id,id)));
-    if (!target || target.isActive) return;
-    await tx.update(characters).set({isActive:false}).where(scope);
-    await tx.update(characters).set({isActive:true}).where(and(scope,eq(characters.id,id)));
-  });
-  revalidatePath("/"); revalidatePath("/characters"); revalidatePath("/heroes"); redirect("/");
-}
-export async function duplicateCharacterAction(formData:FormData) {
-  const session=await requireSession(), id=formData.get("id");
-  if (!session.campaign || !isWorldId(id)) return;
-  const created=await getDb().transaction(async tx=>{
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${session.user.id}))`);
-    const [c]=await tx.select().from(characters).where(and(eq(characters.id,id),eq(characters.ownerId,session.user.id),eq(characters.campaignId,session.campaign!.id)));
-    if (!c || !canCreateKind(session.role,c.kind)) return null;
-    if(c.kind==="PC") {
-      const [{value}]=await tx.select({value:count()}).from(characters).where(and(eq(characters.ownerId,session.user.id),eq(characters.campaignId,session.campaign!.id),eq(characters.kind,"PC")));
-      if(value>=MAX_PC_PER_PLAYER) return null;
+export async function setActiveCharacterAction(id: string, selected: boolean): Promise<boolean> {
+  const { user, campaign } = await requireSession();
+  if (!campaign || !isWorldId(id) || typeof selected !== "boolean") return false;
+  const ok = await getDb().transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}))`);
+    const scope = and(eq(characters.campaignId, campaign.id), eq(characters.ownerId, user.id),
+      eq(characters.kind, "PC"), eq(characters.draftStep, 0));
+    const target = and(scope, eq(characters.id, id));
+    // Keep the new choice alive until the old one has been cleared.
+    const [row] = await tx.select({ active: characters.isActive }).from(characters).where(target).for("update");
+    if (!row) return false;
+    if (row.active === selected) return true;
+    if (selected) {
+      await tx.update(characters).set({ isActive: false }).where(and(scope, eq(characters.isActive, true)));
     }
-    const {id:_id,createdAt,updatedAt,...data}=c;
-    const [copy]=await tx.insert(characters).values({...data,name:c.name.slice(0,71)+" (копия)",isActive:false,isHidden:true,revision:0,draftStep:1,publicName:""}).returning({id:characters.id});
-    return copy;
+    await tx.update(characters).set({ isActive: selected }).where(target);
+    return true;
   });
-  if(!created) redirect("/heroes?error=duplicate");
-  revalidatePath("/heroes"); redirect(`/characters/${created.id}/edit`);
+  revalidatePath("/");
+  revalidatePath("/heroes");
+  return ok;
 }
+
 // A resource mutation returns only the new play state. No dashboard refresh, image
 // queries or complete sheets on each tap. The same guard protects every operation.
 export async function playCharacterAction(formData:FormData):Promise<{state?:PlayState;error?:string;conflict?:boolean}> {

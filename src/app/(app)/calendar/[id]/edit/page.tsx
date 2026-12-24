@@ -7,7 +7,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { meetings } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
-import { canManageMeeting, todayIsoDate } from "@/lib/calendar";
+import { canManageMeeting, formatMeetingDate, todayIsoDate } from "@/lib/calendar";
 import { meetingToInput } from "@/lib/meeting-input";
 import { deleteMeetingAction } from "@/lib/actions/meetings";
 import { MeetingForm } from "@/components/calendar/meeting-form";
@@ -73,7 +73,7 @@ export default async function EditMeetingPage({
           </p>
           <input type="hidden" name="id" value={meeting.id} />
           <div className="mt-3">
-            <ConfirmDeleteButton message="Удалить запись о встрече? Действие необратимо.">
+            <ConfirmDeleteButton kind="meeting" objectName={formatMeetingDate(meeting.meetingDate)}>
               Удалить встречу
             </ConfirmDeleteButton>
           </div>

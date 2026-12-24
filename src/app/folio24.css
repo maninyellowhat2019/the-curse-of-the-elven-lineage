@@ -65,7 +65,6 @@
 .portrait24>span,.image24>span{font:700 72px/1 var(--font-serif);position:absolute}
 .portrait24>div{position:absolute;bottom:0;left:0;right:0;color:#fff4e1;padding:52px 17px 18px;background:linear-gradient(0deg,#091d18 4%,transparent);font-size:14px}
 .portrait24 h2{font-size:clamp(31px,3vw,42px)}
-.portrait24 .btn24{position:absolute;top:12px;right:12px;background:#132b22ed;color:#f9efd6;font-size:13px;z-index:1}
 .main24{min-width:0;align-self:center}
 .stats24{display:grid;grid-template-columns:1fr .99fr 1.17fr 1.15fr;padding:10px 2px;background:#1a3b30;color:#f8edd3;border-radius:5px;font-size:clamp(11px,.88vw,14px);line-height:1.14;text-align:center}
 .stats24>*{padding:0 2px;border-right:1px solid #c1b07b61;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
@@ -143,7 +142,6 @@
   .active24{display:block;padding:0;overflow:hidden}
   .portrait24{min-height:clamp(142px,44vw,240px);border-radius:0}
   .portrait24>span{font-size:54px}
-  .portrait24 .btn24{min-height:40px;padding:7px 10px}
   .main24{padding:0 12px 12px}
   .main24 .stats24{margin:0 -12px;border-radius:0}
   .stats24{font-size:12px}
@@ -184,3 +182,77 @@
   .summary24 b{flex-shrink:0}
   .playing24 summary,.playing24 button,.editor24 :is(button,input,select,textarea){scroll-margin-block:125px 100px}
 }
+
+/* Управление героем */
+.roster24{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;padding:16px}
+.roster24>div:first-child{flex:1 1 175px}
+.primary-choice24,.share24{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;cursor:pointer}
+.primary-choice24{font-size:14px}
+.primary-choice24 input,.share24 input{width:19px;height:19px;flex-shrink:0;accent-color:#214538;cursor:pointer}
+.primary-choice24:has(input:checked){color:#185540}
+.share24{padding:10px 14px;border:1px solid #b5a27c;border-radius:5px;background:#efe5cc}
+.share24:has(input:checked){background:#dce1c3;border-color:#799169}
+.roster-actions24,.hero-actions24{display:flex;gap:8px;align-items:stretch}
+.roster-actions24 .btn24,.hero-actions24 .btn24{padding-inline:10px}
+.roster-actions24 .delete24{height:100%;width:100%}
+.btn24.delete24{color:#842f1e;border-color:#b38268;background:#e8cdb2}
+.btn24.delete24:hover,.btn24.delete24:focus-visible{background:#f4d0b1;border-color:#843c22}
+.hero-actions24 .primary24{flex:1}
+.hero-actions24 a:last-child{width:44px}
+.editor-tabs24{display:flex;flex-wrap:wrap;gap:8px}
+.access-grid24{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:20px}
+.preview24{max-height:430px;overflow:auto}
+.preview24 img{max-height:230px}
+.combat24{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;
+  padding:4px 0;margin-bottom:10px;border-block:1px solid #b6a580;font-size:13px;line-height:1.2}
+.combat24>div{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:6px 0}
+.combat24>div:last-child:nth-child(odd){grid-column:1/-1;color:#842f1e}
+.combat24 dt{color:#514731}
+.combat24 dd{flex-shrink:0;max-width:52%;font-weight:700;font-size:16px;text-align:right;font-variant-numeric:tabular-nums}
+.sticky24 .combat24{margin:0 16px}
+@media(min-width:760px){
+  .sticky24{max-height:calc(100dvh - 32px);overflow-y:auto}
+}
+@media(min-width:760px) and (max-width:1023px){
+  .sticky24{max-height:calc(100dvh - 150px)}
+}
+@media(max-width:759px){
+  .sticky24 .combat24{margin:0 10px}
+  .editor-tabs24{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .editor-tabs24 .btn24{padding-inline:6px}
+  .access-grid24{grid-template-columns:minmax(0,1fr)}
+  .roster24{gap:4px 14px;padding:12px}
+  .roster-actions24{width:100%;margin-top:5px}
+  .roster-actions24>*{flex:1}
+  .roster-actions24 .primary24{flex:1.45}
+}
+@media(max-width:420px){
+  .editor-tabs24 .btn24{font-size:13px}
+  .roster-actions24,.hero-actions24{gap:5px}
+  .roster-actions24 .btn24,.hero-actions24 .btn24{font-size:13px;padding-inline:5px}
+  .hero-actions24 .primary24 svg{display:none}
+  .combat24{gap:0 12px;font-size:12px}
+  .combat24 dd{font-size:15px}
+}
+
+/* Общее подтверждение удаления */
+.delete-dialog24{
+  position:fixed;inset:0;margin:auto;padding:0;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 40px);
+  overscroll-behavior:contain;overflow:auto;overflow-wrap:anywhere;border-radius:8px;
+  background:linear-gradient(145deg,#f3e8ce,#ded0b0);border:1px solid #ac9060;box-shadow:0 12px 45px #050c0970;
+  color-scheme:light;color:#1c342a;--folio-gilding:#805b28;--folio-emblem-leaf:#586542;
+  font:400 15px/1.45 var(--font-sans);text-align:center;
+}
+.delete-dialog24::backdrop{background:#071711a8}
+body:has(.delete-dialog24[open]){overflow:hidden}
+.delete-dialog24>div{padding:21px clamp(16px,5vw,28px) 25px}
+.delete-emblem24,.delete-actions24{display:flex;align-items:center;gap:12px}
+.delete-emblem24:before,.delete-emblem24:after{content:"";flex:1;height:1px;background:#b9a375}
+.delete-dialog24 h2{margin:8px 0;font:700 29px/1.12 var(--font-serif)}
+.delete-dialog24 p{color:#504837}
+.delete-dialog24 .delete-name24{margin:12px 0 6px;font-weight:600;color:#1c342a;font-size:16px}
+.delete-actions24{margin-top:22px}
+.delete-actions24 button{flex:1;font-weight:600}
+.delete-actions24 button:last-child{background:#893e2d;border-color:#723020;color:#fff4db}
+.delete-actions24 button:last-child:hover{background:#702e20}
+.delete-actions24 button:focus-visible{outline:2px solid #244539;outline-offset:3px}

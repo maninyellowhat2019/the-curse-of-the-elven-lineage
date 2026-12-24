@@ -1,4 +1,3 @@
-import {publicFields, type OpenField} from "./resources";
 import {
   ABILITY_KEYS,
   DEFAULT_ABILITIES,
@@ -20,7 +19,6 @@ export type CharacterInput = {
   isHidden: boolean;
   publicName: string;
   publicBio: string;
-  openFields: OpenField[];
   usesMagic: boolean;
   manaMax: number;
   mana: number;
@@ -89,7 +87,7 @@ function asInt(value: unknown, fallback: number, min: number, max: number): numb
 export function emptyCharacterInput(kind: EntityKind = "PC"): CharacterInput {
   return {
     kind,
-    isHidden: true, publicName:"", publicBio:"", openFields:[],
+    isHidden: true, publicName:"", publicBio:"",
     usesMagic:false, mana:0, manaMax:0,
     name: "",
     age: "",
@@ -231,7 +229,6 @@ export function parseCharacterInput(raw: unknown): ParseResult {
       isHidden: source.isHidden !== false,
       publicName: asString(source.publicName,80).trim(),
       publicBio: asString(source.publicBio,TEXT_LIMIT).trim(),
-      openFields:(Object.keys(publicFields) as OpenField[]).filter(k=>Array.isArray(source.openFields) && source.openFields.includes(k)),
       usesMagic:source.usesMagic === true,
       manaMax:asInt(source.manaMax,0,0,9999),
       mana:asInt(source.mana,0,0,9999),
@@ -287,7 +284,6 @@ export function characterToInput(character: {
   isHidden: boolean;
   publicName: string;
   publicBio: string;
-  openFields: OpenField[];
   usesMagic: boolean;
   manaMax: number;
   mana: number;
@@ -330,7 +326,7 @@ export function characterToInput(character: {
   return {
     kind: character.kind,
     isHidden: character.isHidden,
-    publicName:character.publicName, publicBio:character.publicBio, openFields:character.openFields,
+    publicName:character.publicName, publicBio:character.publicBio,
     usesMagic:character.usesMagic, mana:character.mana, manaMax:character.manaMax,
     name: character.name,
     age: character.age,

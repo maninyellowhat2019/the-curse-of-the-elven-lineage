@@ -107,7 +107,7 @@ export default async function EditWorldArticlePage({
       {canDelete && <section className="rounded border border-line bg-panel p-4">
         <h2 className="font-serif text-xl font-semibold">Удаление статьи</h2>
         {hasChildren ? <><button type="button" disabled className="mt-2 rounded border border-danger/30 px-3 py-2 text-sm text-danger-ink opacity-60">Удалить статью</button><p className="mt-2 text-sm text-muted">Сначала удалите или перенесите дочерние статьи.</p></> :
-          <form action={deleteWorldArticleAction} className="mt-3"><ActionProgress/><input type="hidden" name="id" value={id} /><ConfirmDeleteButton message="Удалить статью? Действие необратимо." className="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink">Удалить статью</ConfirmDeleteButton></form>}
+          <form action={deleteWorldArticleAction} className="mt-3"><ActionProgress/><input type="hidden" name="id" value={id} /><ConfirmDeleteButton kind="article" objectName={article.title} className="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink">Удалить статью</ConfirmDeleteButton></form>}
       </section>}
     </div>
   );

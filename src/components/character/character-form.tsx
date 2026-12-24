@@ -1,9 +1,9 @@
 "use client";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import {ActionProgress} from "@/components/navigation-progress";
 
 
 import { useActionState, useState, type ChangeEvent, type ReactNode } from "react";
-import {publicFields, type OpenField} from "@/lib/resources";
 import { Camera, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { createCharacterAction, updateCharacterAction, type CharacterActionState } from "@/lib/actions/characters";
 import type { CharacterInput } from "@/lib/character-input";
@@ -39,7 +39,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <details className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5" open={["Имя и образ","Ресурсы героя","Просмотр и доступ"].includes(title)}>
+    <details className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5" open={["Имя и образ","Ресурсы героя"].includes(title)}>
       <summary className="mb-2 cursor-pointer">
         <span className="folio-section-title font-serif text-xl font-semibold tracking-wide text-ink">{title}</span>
         {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
@@ -220,24 +220,22 @@ export function CharacterForm({
 
 
   const pages=["Имя и образ","Ресурсы героя","Игровой лист","Просмотр и доступ"];
-  const flags=Object.keys(publicFields) as OpenField[];
-  const preview=[value.openFields.includes("race")&&value.race,value.openFields.includes("charClass")&&value.charClass,
-    value.openFields.includes("level")&&value.level+" ур.",value.openFields.includes("age")&&value.age].filter(Boolean).join(" · ");
+  const preview=[value.race,value.charClass,value.level+" ур."].filter(Boolean).join(" · ");
   return (
     <form onKeyDown={event=>{if(event.key==="Enter"&&event.target instanceof HTMLInputElement)event.preventDefault()}} action={formAction} className="space-y-4 editor24" onChange={()=>setDirty(true)}>
       <ActionProgress/>
       <fieldset disabled={pending||loading} className="space-y-4 min-w-0">
-      <div className="flex flex-wrap gap-2">
+      <div className={draft?"flex":"editor-tabs24"}>
         {draft?<div className="flex flex-1 gap-2" aria-label="Этапы создания">
           {pages.map((title,i)=><span key={title} className={"grow h-1 rounded "+(i<step?"bg-[#204838]":"bg-[#afa180]")}/>)}
         </div>:pages.map((title,i)=><button type="button" className="btn24" key={title} aria-current={step===i+1?"step":undefined}
-          onClick={()=>{setStep(i+1);window.scrollTo(0,0)}}>{i+1} {title}</button>)}
+          onClick={()=>{setStep(i+1);window.scrollTo(0,0)}}>{title}</button>)}
       </div>
       <p role="status">{pending?"Сохраняем…":loading?"Готовим портрет…":dirty?"Есть изменения":draft?"Шаг "+step+" из 4"+(saved?" · Черновик сохранён":""):"Личный лист"}</p>
       <input type="hidden" name="payload" value={JSON.stringify({...value,portraitUrl:mode==="edit"&&value.portraitUrl===initial.portraitUrl?"":value.portraitUrl,preservePortrait:mode==="edit"&&value.portraitUrl===initial.portraitUrl})} />
       {characterId ? <><input type="hidden" name="id" value={characterId} /><input type="hidden" name="revision" value={revision}/></> : null}
 
-      {step===1&&<Section title="Имя и образ" hint="Для начала достаточно имени. Открытые сведения выбираются на последнем шаге.">
+      {step===1&&<Section title="Имя и образ" hint="Для начала достаточно имени. Доступ для группы можно настроить в разделе «Просмотр и доступ».">
         <div className="flex gap-4 items-center flex-wrap">
           <div className="flex flex-col items-start gap-2">
             <label
@@ -258,14 +256,14 @@ export function CharacterForm({
               <input type="file" accept="image/*" onChange={handlePortrait} className="hidden" />
             </label>
             {value.portraitUrl ? (
-              <button
-                type="button"
-                onClick={() => update("portraitUrl", "")}
+              <ConfirmDeleteButton
+                kind="portrait" objectName={value.name}
+                onConfirm={() => update("portraitUrl", "")}
                 className="flex items-center gap-1.5 text-xs text-muted transition hover:text-danger-ink"
               >
                 <X className="size-3.5" />
                 Убрать
-              </button>
+              </ConfirmDeleteButton>
             ) : null}
             {portraitError ? <p className="text-xs text-danger-ink">{portraitError}</p> : null}
           </div>
@@ -484,14 +482,14 @@ export function CharacterForm({
                 <TextField label="Бонус" value={attack.bonus} onChange={(next) => updateAttack(index, { bonus: next })} placeholder="+7" maxLength={20} />
                 <TextField label="Урон" value={attack.damage} onChange={(next) => updateAttack(index, { damage: next })} placeholder="1к8+4" maxLength={80} />
                 <TextField label="Заметки" value={attack.notes} onChange={(next) => updateAttack(index, { notes: next })} maxLength={300} />
-                <button
-                  type="button"
-                  onClick={() => update("attacks", value.attacks.filter((_, position) => position !== index))}
+                <ConfirmDeleteButton
+                  kind="attack" objectName={attack.name}
+                  onConfirm={() => update("attacks", value.attacks.filter((_, position) => position !== index))}
                   className="mt-5 flex h-9 w-9 items-center justify-center rounded-lg border border-line text-muted transition hover:text-danger-ink"
-                  aria-label="Удалить атаку"
+                  ariaLabel="Удалить атаку"
                 >
                   <Trash2 className="size-4" />
-                </button>
+                </ConfirmDeleteButton>
               </div>
             ))}
           </div>
@@ -569,14 +567,14 @@ export function CharacterForm({
                       </select>
                     </Field>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => update("spells", value.spells.filter((_, position) => position !== index))}
+                  <ConfirmDeleteButton
+                    kind="spell" objectName={spell.name}
+                    onConfirm={() => update("spells", value.spells.filter((_, position) => position !== index))}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition hover:text-danger-ink"
-                    aria-label="Удалить заклинание"
+                    ariaLabel="Удалить заклинание"
                   >
                     <Trash2 className="size-4" />
-                  </button>
+                  </ConfirmDeleteButton>
                 </div>
 
                 <div className="grid gap-2 sm:grid-cols-4">
@@ -648,20 +646,36 @@ export function CharacterForm({
       </Section>
 
       </>}
-      {step===4&&<Section title="Просмотр и доступ" hint="Личный лист и его записи доступны только вам. Пустой псевдоним открывает имя персонажа при публикации.">
-        <TextField label="Псевдоним для группы" value={value.publicName} onChange={v=>update("publicName",v)} maxLength={80}/>
-        <TextArea label={isNpc?"Что знает группа":"Биография для группы"} value={value.publicBio} onChange={v=>update("publicBio",v)}/>
-        <div className="flex gap-4 flex-wrap">{flags.map(key=><label key={key} className="flex items-center gap-2">
-          <input type="checkbox" checked={value.openFields.includes(key)} onChange={e=>update("openFields",e.target.checked?[...value.openFields,key]:value.openFields.filter(k=>k!==key))}/>
-          {publicFields[key]}</label>)}</div>
-        <div className="preview24">
-          {value.portraitUrl&&value.openFields.includes("portrait")&&<img src={value.portraitUrl} alt="Портрет"/>}
-          <h3>{value.publicName.trim()||value.name}</h3>
-          <p>{preview}</p><p className="whitespace-pre-wrap">{value.publicBio}</p>
+      {step===4&&<section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5 space-y-4">
+        <h2 className="folio-section-title font-serif text-xl font-semibold tracking-wide text-ink">Просмотр и доступ</h2>
+        <div className="space-y-2">
+          <label className="share24">
+            <input type="checkbox" checked={!value.isHidden} aria-describedby="share-description"
+              onChange={e=>update("isHidden",!e.target.checked)}/>
+            Показывать персонажа игрокам кампании
+          </label>
+          <p id="share-description" className="text-sm">
+            Если открыть доступ, другие игроки увидят во вкладке «Персонажи» карточку с этой страницы.
+            Портрет, раса, класс и уровень будут видны группе. Игровой лист, личная биография и заметки останутся доступны только вам.
+          </p>
         </div>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={!value.isHidden} onChange={e=>update("isHidden",!e.target.checked)}/>Показать группе</label>
-        {!isNpc&&<label className="flex gap-2 items-center"><input type="checkbox" name="activate" value="yes"/>Сделать активным</label>}
-      </Section>}
+        <div className="access-grid24">
+          <div className="space-y-4 min-w-0">
+            <div className="space-y-1">
+              <TextField label="Псевдоним для группы" value={value.publicName} onChange={v=>update("publicName",v)} maxLength={80}/>
+              <p className="text-sm text-muted">Если оставить поле пустым, игроки увидят имя персонажа.</p>
+            </div>
+            <TextArea label={isNpc?"Что знает группа":"Биография для группы"} value={value.publicBio} onChange={v=>update("publicBio",v)}/>
+          </div>
+          <div className="preview24">
+            <p className="text-sm mb-3 font-medium">{value.isHidden?"Предпросмотр · только для вас":"Так персонажа увидит группа"}</p>
+            {value.portraitUrl&&<img src={value.portraitUrl} alt="Портрет"/>}
+            <h3>{value.publicName.trim()||value.name}</h3>
+            <p>{preview}</p>
+            {value.publicBio.trim()&&<p className="mt-3 whitespace-pre-wrap text-left">{value.publicBio.trim()}</p>}
+          </div>
+        </div>
+      </section>}
       {step===2&&(value.hpCurrent>value.hpMax||value.mana>value.manaMax)&&<div className="err24">Текущее значение не может превышать максимум.</div>}
       {state.error && <div role="alert" className="err24">{state.error} {state.conflict&&<button type="button" onClick={()=>window.location.reload()}>Обновить лист</button>}</div>}
       <div className="flex flex-wrap gap-3">

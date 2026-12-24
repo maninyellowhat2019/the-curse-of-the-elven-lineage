@@ -1,4 +1,5 @@
 "use client";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 
 import {useEffect,useRef,useState, type ReactNode} from "react";
 import {useRouter} from "next/navigation";
@@ -6,7 +7,7 @@ import {Heart,Droplet,Shield,Footprints,Award,Star,Pencil,BookOpen,Plus,Minus,X}
 import Link,{ProgressLine} from "@/components/navigation-progress";
 import {playCharacterAction} from "@/lib/actions/characters";
 import {playPatch,type PlayState} from "@/lib/character-play";
-import {proficiencyBonus,abilityModifier,formatModifier,spellSaveDc,spellAttackBonus} from "@/lib/dnd";
+import {proficiencyBonus,abilityModifier,formatModifier,passivePerception,spellSaveDc,spellAttackBonus} from "@/lib/dnd";
 import {restoration,rested,type Counter} from "@/lib/resources";
 import dynamic from "next/dynamic";
 import type {Character} from "@/db/schema";
@@ -18,7 +19,7 @@ const Roll=dynamic(()=>import("./roll").then(m=>m.Roll),{
   loading:()=><p role="status">Подготавливаем проверку…</p>,
 });
 
-type Hero=PlayState & Pick<Character,"name"|"charClass"|"race"|"portraitUrl">;
+type Hero=PlayState & Pick<Character,"name"|"charClass"|"race"|"portraitUrl"|"abilities"|"skillProfs"|"hitDice"|"darkvision">;
 type Operation=Record<string,string>;
 type Modal="hp"|"mana"|"temp"|"conditions"|"counter"|"rest"|"check";
 function Dialog({close,title,children}:{close:()=>void;title:string;children:ReactNode}){
@@ -145,6 +146,13 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
       </div>
     </div>}
   </div>;
+  const combat=<dl className="combat24" aria-label="Боевые показатели">
+    <div><dt>Инициатива</dt><dd>{formatModifier(abilityModifier(c.abilities.dex))}</dd></div>
+    <div><dt>Пассивное восприятие</dt><dd>{passivePerception(c.abilities,c.skillProfs,prof)}</dd></div>
+    <div><dt>Кости хитов</dt><dd>{c.hitDice || "—"}</dd></div>
+    <div><dt>Тёмное зрение</dt><dd>{c.darkvision ? c.darkvision+" фт." : "—"}</dd></div>
+    {c.exhaustion>0&&<div><dt>Истощение</dt><dd>{c.exhaustion}</dd></div>}
+  </dl>;
   const counters=<section className="paper24 pad24">
     <div className="flex items-center justify-between gap-1 flex-wrap"><h2>Мои счётчики</h2>
       <button className="touch24" onClick={()=>open("counter")}>＋ Добавить</button></div>
@@ -170,13 +178,13 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
     {!sheet?<><section className="paper24 active24">
       <div className="portrait24">
         {c.portraitUrl?<img alt="" src={c.portraitUrl} loading="lazy" decoding="async" fetchPriority="high"/>:<span aria-hidden>{c.name[0]}</span>}
-        <Link href="/heroes" className="btn24">Мои герои ▾</Link>
         <div><h2>{c.name}</h2><p>{[c.race,c.charClass,c.level+" ур."].filter(Boolean).join(" · ")}</p></div>
       </div>
       <div className="main24">
-        {stats}{meters}
-        <div className="flex gap-2">
-          <Link className="btn24 primary24 flex-1" href={game}><BookOpen size={16}/>Игровой лист →</Link>
+        {stats}{meters}{combat}
+        <div className="hero-actions24">
+          <Link className="btn24 primary24" href={game}><BookOpen size={16}/>Игровой лист</Link>
+          <Link className="btn24" href="/heroes">Мои герои</Link>
           <Link className="btn24" aria-label="Изменить героя" href={edit}><Pencil size={16}/></Link>
         </div>
       </div>
@@ -187,13 +195,13 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
       </button>}
       <section className="paper24 sticky24">
         <div className="flex items-center justify-between gap-2 pad24"><h1>{c.name}</h1><Link href={edit} className="btn24">Изменить</Link></div>
-        {stats}{meters}
+        {stats}{meters}{combat}
         <nav className="tabs24">{["Ход",...(c.usesMagic?["Магия"]:[]),"Ресурсы","Лист"].map(t=>
           <button key={t} aria-current={tab===t?"page":undefined} onClick={()=>{go(t);window.scrollTo(0,0)}}>{t}</button>)}</nav>
       </section>
       <div className="space-y-3 min-w-0">
         {tab==="Ход"&&<section className="paper24 pad24 space-y-3">
-          <div className="flex gap-2 items-center justify-between flex-wrap"><h2>Атаки</h2><b>Инициатива {formatModifier(abilityModifier(sheet.abilities.dex))}</b></div>
+          <h2>Атаки</h2>
           {sheet.attacks.map((v,i)=><details className="attack24" key={i}><summary>{v.name||"Атака"} · {v.bonus} · {v.damage}</summary>{v.notes}</details>)}
           {!sheet.attacks.length&&<Link className="row24" href={edit+"?step=3"}>Добавить атаку →</Link>}
           <div className="flex gap-2 flex-wrap"><button className="btn24 flex-1" onClick={()=>open("check")}>Проверка</button>
@@ -209,8 +217,7 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
           <Link href={edit+"?step=3"} className="row24">Изменить заклинания →</Link>
         </section>}
         {tab==="Ресурсы"&&counters}
-        {tab==="Лист"&&<><Link className="btn24" href={"/items?owner="+c.id}>Предметы героя →</Link>
-          <CharacterSheet character={{...sheet,...c}}/></>}
+        {tab==="Лист"&&<CharacterSheet character={{...sheet,...c}}/>}
       </div>
     </>}
     </fieldset>
@@ -234,8 +241,11 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
           <label>Сейчас<input name="current" type="number" className="field24" inputMode="numeric" min={0} max={9999} required defaultValue={editing?.current??0}/></label>
           <label>Максимум<input name="max" type="number" className="field24" placeholder="Без предела" inputMode="numeric" min={1} max={9999} defaultValue={editing?.max??""}/></label>
           <label>Восстановление<select className="field24" name="reset" defaultValue={editing?.reset??"manual"}>{Object.entries(restoration).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
-          <button className="btn24 primary24">Сохранить</button>
-          {editing&&<button className="btn24 ml-2" type="button" onClick={()=>{if(confirm("Удалить счётчик?"))send("counter-remove",{counter:editing.id})}}>Удалить</button>}
+          <div className="flex flex-wrap gap-2">
+            <button className="btn24 primary24">Сохранить</button>
+            {editing&&<ConfirmDeleteButton className="btn24 delete24" kind="counter" objectName={editing.name}
+              onConfirm={()=>send("counter-remove",{counter:editing.id})}>Удалить</ConfirmDeleteButton>}
+          </div>
         </form>}
         {modal==="conditions"&&<>
           <form onSubmit={e=>{e.preventDefault();send("conditions",{conditions:String(new FormData(e.currentTarget).get("names"))})}}>

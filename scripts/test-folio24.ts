@@ -1,4 +1,6 @@
 import {test} from "node:test";
+import {PgDialect} from "drizzle-orm/pg-core";
+import {cardColumns,portraitVisible} from "../src/lib/card";
 import assert from "node:assert/strict";
 import {playPatch,type PlayState} from "../src/lib/character-play";
 import {parseCharacterInput,emptyCharacterInput} from "../src/lib/character-input";
@@ -69,7 +71,7 @@ test("скрытые по умолчанию, секретные поля нел
   const raw={...emptyCharacterInput(),name:"Торвин",bio:"Тайна",openFields:["race","bio","hpCurrent","notes"]};
   const res=parseCharacterInput(raw);
   assert(res.ok);
-  assert.deepEqual(res.value.openFields,["race"]);
+  assert.equal("openFields" in res.value,false);
   assert.equal(res.value.publicBio,"");
   assert.equal(res.value.isHidden,true);
   assert.equal(res.value.usesMagic,false);
@@ -78,11 +80,35 @@ test("скрытые по умолчанию, секретные поля нел
 });
 test("роль мастера не даёт прав на чужой лист",()=>{
   assert.equal(canSeePrivateSheet({userId:"другой",role:"DM"},{ownerId:"игрок"}),false);
+});
+test("только мастер создаёт NPC, личного героя может создать каждый",()=>{
   assert.equal(canCreateKind("PLAYER","NPC"),false);
+  assert.equal(canCreateKind("DM","NPC"),true);
+  assert.equal(canCreateKind("PLAYER","PC"),true);
   assert.equal(canCreateKind("DM","PC"),true);
 });
 test("возврат к запросу использует только допустимые адреса",()=>{
   assert.equal(returnPath("mine","2","a"),"/calendar/requests?view=mine&page=2");
   assert.equal(returnPath("meeting","1","a"),"/calendar/a");
   assert.equal(returnPath("//example.invalid","abc","a"),"/calendar/requests?view=inbox&page=1");
+});
+test("публикация не меняет основного героя и не принимает старую маску полей",()=>{
+  const parsed=parseCharacterInput({...emptyCharacterInput(),name:"Торвин",publicName:"Странник",
+    publicBio:"Вестник",isHidden:false,openFields:["items","age","notes"],isActive:true,activate:"yes"});
+  assert(parsed.ok);
+  assert.equal(parsed.value.isHidden,false);
+  assert.equal(parsed.value.publicName,"Странник");
+  assert.equal(parsed.value.publicBio,"Вестник");
+  for (const key of ["isActive","activate","openFields"]) assert.equal(key in parsed.value,false);
+});
+test("открытая карточка содержит базовые сведения, а проверка портрета учитывает владельца, видимость и черновик",()=>{
+  assert.deepEqual(Object.keys(cardColumns).sort(),
+    ["id","kind","name","publicBio","race","charClass","level","portrait","updatedAt"].sort());
+  const pg=new PgDialect();
+  const access=pg.sqlToQuery(portraitVisible("user")!);
+  assert.match(access.sql,/owner_id/);
+  assert.match(access.sql,/is_hidden/);
+  assert.match(access.sql,/draft_step/);
+  assert.deepEqual(access.params,["user",false,0]);
+  assert.doesNotMatch(access.sql+pg.sqlToQuery(cardColumns.portrait).sql,/open_fields/);
 });

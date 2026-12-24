@@ -1,4 +1,5 @@
 "use client";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { Thumbnail } from "@/components/thumbnail";
 import {ActionProgress} from "@/components/navigation-progress";
 
@@ -658,11 +659,11 @@ export function WorldArticleForm({
                   >
                     <ChevronLeft className="size-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    aria-label="Убрать изображение"
+                  <ConfirmDeleteButton
+                    kind="image" objectName={`${value.title} · изображение ${index+1}`}
+                    ariaLabel="Убрать изображение"
                     disabled={imageBusy}
-                    onClick={() =>
+                    onConfirm={() =>
                       update(
                         "images",
                         value.images.filter((_, imageIndex) => imageIndex !== index),
@@ -671,7 +672,7 @@ export function WorldArticleForm({
                     className="rounded p-1 text-white/80 transition hover:bg-red-500/40 hover:text-white"
                   >
                     <X className="size-3.5" />
-                  </button>
+                  </ConfirmDeleteButton>
                   <button
                     type="button"
                     aria-label="Сдвинуть правее"
