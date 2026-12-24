@@ -1,5 +1,6 @@
 import {requestCounts} from "@/lib/calendar";
 import "../folio24.css";
+import "../folio25.css";
 import { Suspense, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { requireSession } from "@/lib/auth";

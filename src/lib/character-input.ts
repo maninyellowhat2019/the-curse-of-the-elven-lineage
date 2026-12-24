@@ -17,6 +17,9 @@ import {
 export type CharacterInput = {
   kind: EntityKind;
   isHidden: boolean;
+  shareSheet: boolean;
+  spellDcOverride: number | null;
+  spellAttackOverride: number | null;
   publicName: string;
   publicBio: string;
   usesMagic: boolean;
@@ -87,7 +90,7 @@ function asInt(value: unknown, fallback: number, min: number, max: number): numb
 export function emptyCharacterInput(kind: EntityKind = "PC"): CharacterInput {
   return {
     kind,
-    isHidden: true, publicName:"", publicBio:"",
+    isHidden: true, shareSheet:false, spellDcOverride:null, spellAttackOverride:null, publicName:"", publicBio:"",
     usesMagic:false, mana:0, manaMax:0,
     name: "",
     age: "",
@@ -179,12 +182,19 @@ export function parseCharacterInput(raw: unknown): ParseResult {
       })
     : [];
 
+  const validOptional=(value:unknown,min:number,max:number)=>value==null ||
+    (typeof value==="number"&&Number.isInteger(value)&&value>=min&&value<=max);
+  if(!validOptional(source.spellDcOverride,0,9999)||!validOptional(source.spellAttackOverride,-9999,9999))
+    return {ok:false,error:"Проверьте спасбросок и бонус атаки заклинаниями."};
+  if(Array.isArray(source.spells)&&source.spells.some(item=>!validOptional(item?.manaCost,0,9999)))
+    return {ok:false,error:"Стоимость заклинания должна быть целым числом от 0 до 9999."};
   const spells: Spell[] = Array.isArray(source.spells)
     ? source.spells.slice(0, 200).map((entry) => {
         const item = (entry ?? {}) as Record<string, unknown>;
 
         return {
           name: asString(item.name, NAME_LIMIT),
+          manaCost: typeof item.manaCost==="number"?item.manaCost:null,
           level: asInt(item.level, 0, 0, 9),
           school: asString(item.school, 40),
           castingTime: asString(item.castingTime, 40),
@@ -226,6 +236,9 @@ export function parseCharacterInput(raw: unknown): ParseResult {
     ok: true,
     value: {
       kind: source.kind === "NPC" ? "NPC" : "PC",
+      shareSheet:source.isHidden===false && source.shareSheet===true,
+      spellDcOverride:typeof source.spellDcOverride==="number"?source.spellDcOverride:null,
+      spellAttackOverride:typeof source.spellAttackOverride==="number"?source.spellAttackOverride:null,
       isHidden: source.isHidden !== false,
       publicName: asString(source.publicName,80).trim(),
       publicBio: asString(source.publicBio,TEXT_LIMIT).trim(),
@@ -282,6 +295,9 @@ export function parseCharacterInput(raw: unknown): ParseResult {
 export function characterToInput(character: {
   kind: EntityKind;
   isHidden: boolean;
+  shareSheet: boolean;
+  spellDcOverride: number | null;
+  spellAttackOverride: number | null;
   publicName: string;
   publicBio: string;
   usesMagic: boolean;
@@ -325,7 +341,8 @@ export function characterToInput(character: {
 }): CharacterInput {
   return {
     kind: character.kind,
-    isHidden: character.isHidden,
+    isHidden: character.isHidden, shareSheet:character.shareSheet,
+    spellDcOverride:character.spellDcOverride, spellAttackOverride:character.spellAttackOverride,
     publicName:character.publicName, publicBio:character.publicBio,
     usesMagic:character.usesMagic, mana:character.mana, manaMax:character.manaMax,
     name: character.name,

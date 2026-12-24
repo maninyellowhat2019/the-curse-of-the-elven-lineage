@@ -52,10 +52,14 @@ export async function readDashboard() {
     meetings: rows({ id: meetings.id, date: meetings.meetingDate }, q => q.from(meetings)
       .where(and(eq(meetings.campaignId, viewer.campaignId), lte(meetings.meetingDate, todayIsoDate())))
       .orderBy(desc(meetings.meetingDate), desc(meetings.createdAt)).limit(1)),
+    replies: rows({id:r.id,title:r.title,answer:r.answer,status:r.status,reopened:r.reopened,
+      author:users.displayName},q=>q.from(r).innerJoin(users,eq(users.id,r.assignedTo))
+      .where(and(eq(r.campaignId,viewer.campaignId),eq(r.createdBy,viewer.userId),eq(r.authorUnread,true)))
+      .orderBy(desc(r.updatedAt),desc(r.id)).limit(3)),
     inbox: rows({ id: r.id, title: r.title, reopened: r.reopened }, q => q.from(r)
       .where(and(eq(r.campaignId, viewer.campaignId), eq(r.assignedTo, viewer.userId),
         eq(r.status, "PENDING"), sql`(${r.answer}='' or ${r.reopened})`))
-      .orderBy(desc(r.updatedAt)).limit(3)),
+      .orderBy(desc(r.assigneeUnread),desc(r.updatedAt),desc(r.id)).limit(3)),
     favorites: rows({ id: notes.id, title: notes.title }, q => q.from(noteFavorites)
       .innerJoin(notes, eq(notes.id, noteFavorites.noteId))
       .where(and(eq(noteFavorites.userId, viewer.userId), eq(notes.campaignId, viewer.campaignId),
@@ -82,7 +86,7 @@ export async function readCatalog(npc: boolean, page: number, search: string) {
     pc: counts.pc,
     npc: counts.npc,
     rows: rows({ id: c.id, name: cardName, charClass: cardColumns.charClass, race: cardColumns.race,
-      level: cardColumns.level, portrait: publicPortrait, owner: users.displayName,
+      level: cardColumns.level, shareSheet:c.shareSheet, portrait: publicPortrait, owner: users.displayName,
       publicBio: sql<string>`left(${c.publicBio},150)` },
       q => q.from(c).innerJoin(users, eq(users.id, c.ownerId))
         .where(and(scope, eq(c.kind, npc ? "NPC" : "PC"),

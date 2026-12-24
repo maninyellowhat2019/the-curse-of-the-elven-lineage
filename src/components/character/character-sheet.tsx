@@ -1,242 +1,117 @@
+"use client";
+import {useEffect,useRef,useState,type ReactNode} from "react";
+import {Pencil} from "lucide-react";
+import {ABILITIES,SKILLS,COINS,abilityModifier,passivePerception,proficiencyBonus,formatModifier,spellSaveDc,spellAttackBonus,type AbilityKey} from "@/lib/dnd";
+import type {Shared,Editor} from "@/lib/sheet";
+import {restoration} from "@/lib/resources";
 
-import type { ReactNode } from "react";
-import { EyeOff } from "lucide-react";
-import type { Character } from "@/db/schema";
-import { FolioMark } from "@/components/folio";
-import Link from "@/components/navigation-progress";
-import type { FolioMarkKind } from "@/lib/sections";
-import {
-  ABILITIES,
-  COINS,
-  SKILLS,
-  abilityModifier,
-  formatModifier,
-  proficiencyBonus,
-  saveModifier,
-  skillModifier,
-} from "@/lib/dnd";
-
-function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "accent" }) {
-  return (
-    <span
-      className={`rounded-sm border px-2 py-0.5 text-[11px] uppercase tracking-wide ${
-        tone === "accent"
-          ? "border-accent/40 bg-accent-soft text-accent"
-          : "border-line bg-panel-2 text-muted"
-      }`}
-    >
-      {children}
-    </span>
-  );
+type Edit=(target:Editor)=>void;
+const columns:AbilityKey[][]=[["str","dex","int"],["con","wis","cha"]];
+const ranks=["Без владения","Владение","Экспертиза"];
+function Rank({rank}:{rank:number}){
+  return <i className={"rank25 r"+rank} role="img" aria-label={ranks[rank]} title={ranks[rank]}/>;
+}
+function Row({name,rank,bonus,save}:{name:string;rank:number;bonus:number;save?:boolean}){
+  return <span className={"skill25"+(save?" saveRow25":"")}><Rank rank={rank}/><span>{name}</span><b>{formatModifier(bonus)}</b></span>
+}
+function Block({title,action,children}:{title:string;action?:ReactNode;children:ReactNode}){
+  return <section className="paper24 pad24"><div className="heading24"><h2>{title}</h2>{action}</div>{children}</section>
+}
+export function CharacterSheet({character:c,edit,onCheck,children}:{
+  character:Shared;edit?:Edit;onCheck?:()=>void;children?:ReactNode
+}){
+  const prof=proficiencyBonus(c.level);
+  const control=(target:Editor,label="Изменить")=>edit&&<button className="touch24" onClick={()=>edit(target)}>{label}</button>;
+  return <div className="space-y-3">
+    <Block title="Характеристики и навыки" action={onCheck&&<button className="btn24" onClick={onCheck}>Проверка</button>}>
+      <div className="legend25">{ranks.map((v,i)=><span key={v}><Rank rank={i}/>{v}</span>)}</div>
+      <div className="columns25">{columns.map(keys=><div key={keys[0]}>{keys.map(key=>{
+        const score=c.abilities[key],base=abilityModifier(score),save=Number(c.saveProfs.includes(key));
+        const name=ABILITIES.find(a=>a.key===key)!.label;
+        const body=<><span className="cap25">{name}{edit&&<Pencil size={14}/>}</span>
+          <span className="values25">{score}<b>{formatModifier(base)}</b></span>
+          <Row save name="Спасбросок" rank={save} bonus={base+prof*save}/>
+          {SKILLS.filter(s=>s.ability===key).map(s=>{
+            const rank=c.skillProfs[s.key]??0;
+            return <Row key={s.key} rank={rank} name={s.label} bonus={base+rank*prof}/>
+          })}</>;
+        return edit?<button className="ability25" key={key} aria-label={"Изменить · "+name} onClick={()=>edit({kind:"ability",key})}>{body}</button>:
+          <div className="ability25" key={key}>{body}</div>
+      })}</div>)}</div>
+    </Block>
+    {children}
+    {(edit||c.attacks.length>0)&&<Block title="Атаки" action={c.attacks.length<50&&control({kind:"attacks",index:c.attacks.length},"＋ Добавить атаку")}>
+      {c.attacks.map((a,i)=><div className="row24" key={i}><div><strong>{a.name||"Без названия"}</strong> · {a.bonus} · {a.damage}<p>{a.notes}</p></div>
+        {control({kind:"attacks",index:i})}</div>)}
+    </Block>}
+    {(edit||c.features||c.traits)&&<Block title="Умения и черты" action={control({kind:"features"})}>
+      {[c.features,c.traits].map((s,i)=>s&&<p key={i} className="whitespace-pre-wrap py-1">{s}</p>)}
+    </Block>}
+    <Block title="Снаряжение и деньги" action={control({kind:"equipment"})}>
+      <p className="whitespace-pre-wrap">{c.equipment||"Инвентарь пуст."}</p>
+      <div className="flex flex-wrap gap-3 mt-2">{COINS.map(v=><span key={v.key} title={v.title}>{c.coins[v.key]??0} {v.label}</span>)}</div>
+    </Block>
+  </div>
 }
 
-function Block({ title, children, ornament = "star" }: { title: string; children: ReactNode; ornament?: FolioMarkKind }) {
-  return (
-    <details className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
-      <summary className="cursor-pointer folio-section-title mb-3 font-serif text-xl font-semibold uppercase tracking-wider text-ink"><FolioMark kind={ornament} className="size-5 text-accent" /><span>{title}</span></summary>
-      {children}
-    </details>
-  );
+export function SpellBook({c,edit,concentrate,lastEdit}:{c:Shared;edit?:Edit;concentrate?:(name:string)=>void;lastEdit?:{index:number}}){
+  const [query,search]=useState(""),[level,filter]=useState("");
+  const ref=useRef<HTMLDivElement>(null);
+  const prof=proficiencyBonus(c.level);
+  const dc=c.spellDcOverride??spellSaveDc(c.spellAbility,c.abilities,prof);
+  const attack=c.spellAttackOverride??spellAttackBonus(c.spellAbility,c.abilities,prof);
+  const field=(target:Editor,label:string)=>edit?<button onClick={()=>edit(target)}>{label} <Pencil size={14}/></button>:<span>{label}</span>;
+  const match=(s:Shared["spells"][number])=>(!level||String(s.level)===level)&&s.name.toLowerCase().includes(query.trim().toLowerCase());
+  const rows=c.spells.map((s,i)=>({s,i})).filter(({s})=>match(s)).sort((a,b)=>a.s.level-b.s.level);
+  useEffect(()=>{
+    if(!lastEdit)return;
+    const s=c.spells[lastEdit.index];
+    if(!s)return;
+    if(!match(s)){search("");filter("")}
+    const frame=requestAnimationFrame(()=>{
+      const row=ref.current?.querySelector<HTMLDetailsElement>('[data-spell="'+lastEdit.index+'"]');
+      if(row){row.open=true;row.querySelector("summary")?.scrollIntoView({block:"nearest"})}
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[lastEdit]);
+  return <div ref={ref}><Block title={"Заклинания · "+c.spells.length} action={edit&&c.spells.length<200&&
+    <button className="touch24" onClick={()=>edit({kind:"spells",index:c.spells.length})}>＋ Добавить</button>}>
+    <div className="casting25">{field({kind:"dc"},"Спасбросок "+(dc??"—"))}{field({kind:"bonus"},"Атака "+(attack===null?"—":formatModifier(attack)))}
+      {field({kind:"magic"},ABILITIES.find(a=>a.key===c.spellAbility)?.label??"Базовая характеристика")}</div>
+    <div className="filter25"><input type="search" className="field24" aria-label="Поиск заклинания" placeholder="Поиск заклинания" value={query} onChange={e=>search(e.target.value)}/>
+      <select aria-label="Уровень заклинания" className="field24" value={level} onChange={e=>filter(e.target.value)}>
+        <option value="">Все уровни</option>{Array.from({length:10},(_,i)=><option key={i} value={i}>{i?i+" ур.":"Заговоры"}</option>)}
+      </select></div>
+    {!rows.length&&<p>{c.spells.length?"Ничего не найдено.":"Заклинаний пока нет."}</p>}
+    {rows.map(({s,i})=><details key={i} className="spell25" data-spell={i}>
+      <summary><span>{s.name||"Без названия"}</span><small>{s.level?s.level+" ур.":"Заговор"}</small>
+        <b>{s.manaCost==null?"—":s.manaCost===0?"Бесплатно":s.manaCost+" маны"}</b></summary>
+      <div><p className="text-sm">{[s.school,s.castingTime,s.range,s.duration,s.components].filter(Boolean).join(" · ")}</p>
+        <p className="whitespace-pre-wrap my-2">{s.description}</p>
+        {edit&&<div className="flex flex-wrap gap-2"><button className="btn24" onClick={()=>edit({kind:"spells",index:i})}>Изменить</button>
+          {s.name&&concentrate&&<button className="btn24" onClick={()=>concentrate(c.concentration===s.name?"":s.name)}>{c.concentration===s.name?"Снять концентрацию":"Начать концентрацию"}</button>}</div>}
+      </div>
+    </details>)}
+  </Block></div>
 }
 
-function TextBlock({ text }: { text: string }) {
-  return <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{text}</p>;
-}
-
-export function CharacterSheet({character, onCheck}:{character:Character; onCheck:()=>void}){
-
-  const prof = proficiencyBonus(character.level);
-  const meta = [
-    character.race,
-    character.charClass ? `${character.charClass}${character.level ? `, ${character.level} ур.` : ""}` : "",
-    character.subclass,
-    character.background,
-  ].filter(Boolean);
-
-  return (
-    <div className="space-y-4">
-      <header className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-5 sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <div className="folio-portrait size-24 shrink-0 overflow-hidden rounded-2xl border border-accent/40 bg-panel-2">
-            {character.portraitUrl ? (
-              <img src={character.portraitUrl} alt={character.name} className="size-full object-cover" />
-            ) : (
-              <div className="flex size-full items-center justify-center font-serif text-4xl font-semibold text-accent">
-                {character.name.slice(0, 1).toUpperCase()}
-              </div>
-            )}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="min-w-0 break-words font-serif text-3xl font-semibold tracking-normal sm:text-4xl">{character.name}</h1>
-              {character.kind === "NPC" ? <Badge tone="accent">NPC</Badge> : null}
-              {character.isHidden ? (
-                <Badge>
-                  <EyeOff className="mr-1 inline size-3" />
-                  Скрыт
-                </Badge>
-              ) : null}
-            </div>
-
-            {meta.length > 0 ? <p className="mt-1 text-sm text-muted">{meta.join(" · ")}</p> : null}
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              {character.age ? <Badge>Возраст: {character.age}</Badge> : null}
-              {character.alignment ? <Badge>{character.alignment}</Badge> : null}
-              {character.kind === "PC" ? (
-                <Badge>Опыт: {character.experience}</Badge>
-              ) : null}
-            </div>
-          </div>
-        </div>
-
-        {character.bio ? (
-          <div className="mt-4 border-t border-line pt-4">
-            <p className="mb-2 text-[11px] uppercase tracking-wide text-muted">Биография</p>
-            <TextBlock text={character.bio} />
-          </div>
-        ) : null}
-      </header>
-
-          <Block title="Характеристики и навыки">
-            <button type="button" className="btn24 mb-3" onClick={onCheck}>Проверка</button>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {ABILITIES.map((ability) => {
-                const score = character.abilities[ability.key];
-                const modifier = abilityModifier(score);
-                const saveProficient = character.saveProfs.includes(ability.key);
-                const skills = SKILLS.filter((skill) => skill.ability === ability.key);
-
-                return (
-                  <div key={ability.key} className="folio-ability-card rounded-xl border border-line bg-panel-2 p-4">
-                    <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{ability.label}</p>
-                        <p className="folio-ability-score font-serif text-4xl font-bold leading-none text-ink sm:text-5xl">{score}</p>
-                      </div>
-                      <span className="folio-ability-score rounded-lg border border-accent/50 bg-accent-soft px-2.5 py-1 text-lg font-semibold text-ink" title="Модификатор характеристики">
-                        {formatModifier(modifier)}
-                      </span>
-                    </div>
-
-                    <div
-                      className={`mt-2 flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
-                        saveProficient ? "bg-accent-soft text-accent" : "bg-panel text-muted"
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <span className={`size-1.5 rounded-full ${saveProficient ? "bg-accent" : "bg-muted/55"}`} />
-                        Спасбросок
-                      </span>
-                      <span className="font-semibold">
-                        {formatModifier(saveModifier(character.abilities, character.saveProfs, ability.key, prof))}
-                      </span>
-                    </div>
-
-                    {skills.length > 0 ? (
-                      <ul className="mt-1.5 space-y-0.5 border-l-2 border-accent/20 pl-2">
-                        {skills.map((skill) => {
-                          const rank = character.skillProfs[skill.key] ?? 0;
-
-                          return (
-                            <li
-                              key={skill.key}
-                              className={`flex items-center justify-between rounded-md px-2 py-1 text-sm ${
-                                rank > 0 ? "text-ink" : "text-muted"
-                              }`}
-                            >
-                              <span className="flex min-w-0 items-center gap-1.5">
-                                <span
-                                  className={`size-1.5 shrink-0 rounded-full ${
-                                    rank === 2
-                                      ? "bg-accent ring-1 ring-accent/40"
-                                      : rank === 1
-                                        ? "bg-accent"
-                                        : "bg-muted/55"
-                                  }`}
-                                />
-                                <span className="min-w-0">{skill.label}</span>
-                              </span>
-                              <span className="ml-2 shrink-0 font-medium">
-                                {formatModifier(skillModifier(character.abilities, character.skillProfs, skill.key, prof))}
-                              </span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-            <p className="mt-3 text-xs text-muted">
-              Бонус навыка = модификатор характеристики + бонус мастерства. Экспертиза удваивает бонус мастерства.
-            </p>
-          </Block>
-
-      <Block title="Атаки" ornament="shield">
-        {character.attacks.length === 0 ? (
-          <Link className="row24" href={`/characters/${character.id}/edit?step=3`}>Добавить атаку →</Link>
-        ) : (
-          <div className="space-y-2">
-            {character.attacks.map((attack, index) => (
-              <div
-                key={index}
-                className="grid gap-1 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm sm:grid-cols-[1.4fr_0.6fr_1fr_1.2fr]"
-              >
-                <span className="font-medium">{attack.name || "Без названия"}</span>
-                <span className="text-accent">{attack.bonus}</span>
-                <span className="text-ink">{attack.damage}</span>
-                <span className="text-muted">{attack.notes}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Block>
-
-      {character.features || character.traits ? (
-        <Block title="Умения и черты" ornament="star">
-          <div className="space-y-4">
-            {character.features ? <TextBlock text={character.features} /> : null}
-            {character.traits ? <TextBlock text={character.traits} /> : null}
-          </div>
-        </Block>
-      ) : null}
-
-      {character.appearance || character.backstory ? (
-        <Block title="Внешность и личные качества" ornament="star">
-          <div className="space-y-4">
-            {character.appearance ? <TextBlock text={character.appearance} /> : null}
-            {character.backstory ? <TextBlock text={character.backstory} /> : null}
-          </div>
-        </Block>
-      ) : null}
-
-        <Block title="Снаряжение" ornament="diamond">
-          {character.equipment ? (
-            <TextBlock text={character.equipment} />
-          ) : (
-            <p className="text-sm text-muted">Инвентарь пуст.</p>
-          )}
-
-          <div className="mt-3 flex flex-wrap gap-2">
-            {COINS.filter((coin) => character.coins[coin.key] > 0).map((coin) => (
-              <span key={coin.key} className="rounded-lg border border-line bg-panel-2 px-3 py-1.5 text-sm">
-                <span className="text-muted">{coin.title}: </span>
-                {character.coins[coin.key]} {coin.label}
-              </span>
-            ))}
-          </div>
-        </Block>
-
-        <Block title="Заметки" ornament="quill">
-          {character.notes ? (
-            <TextBlock text={character.notes} />
-          ) : (
-            <p className="text-sm text-muted">Заметок пока нет.</p>
-          )}
-        </Block>
-    </div>
-  );
+export function GroupSheet({c}:{c:Shared}){
+  const prof=proficiencyBonus(c.level);
+  return <div className="space-y-3">
+    <Block title="Игровой лист · только чтение">
+      <div className="read25">{[
+        ["Хиты",c.hpCurrent+" / "+c.hpMax],["Врем. хиты",c.hpTemp],...(c.usesMagic?[["Мана",c.mana+" / "+c.manaMax]]:[]),
+        ["Класс доспехов",c.ac],["Скорость",c.speed+" фт."],["Мастерство","+"+prof],["Вдохновение",c.inspiration?"Есть":"Нет"],
+        ["Инициатива",formatModifier(abilityModifier(c.abilities.dex))],["Восприятие",passivePerception(c.abilities,c.skillProfs,prof)],
+        ["Кости хитов",(c.hitDice||"—")+" · "+(c.level-c.hitDiceSpent)+"/"+c.level],["Тёмное зрение",c.darkvision+" фт."],["Истощение",c.exhaustion]
+      ].map(([label,value])=><div key={label}>{label}<b>{value}</b></div>)}</div>
+      <p>{c.conditions.join(" · ")}</p>
+      {c.usesMagic&&c.concentration&&<p>Концентрация · {c.concentration}</p>}
+      {c.hpMax>0&&!c.hpCurrent&&<p>Успехи {c.deathSuccesses}/3 · Провалы {c.deathFailures}/3</p>}
+    </Block>
+    <CharacterSheet character={c}>{c.counters.length>0&&<Block title="Счётчики">{c.counters.map(v=>
+      <div key={v.id} className="row24"><span>{v.name} · {restoration[v.reset]}</span><b>{v.current}{v.max!==null?" / "+v.max:""}</b></div>)}</Block>}
+    </CharacterSheet>
+    {c.usesMagic&&<SpellBook c={c}/>}
+  </div>
 }

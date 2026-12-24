@@ -17,7 +17,7 @@ export default async function Heroes({ searchParams }: { searchParams: Promise<{
   if (!campaign) return <p>Кампания не найдена.</p>;
   const { error } = await searchParams;
   const rows = await getDb().select({
-    id: c.id, name: c.name, kind: c.kind, active: c.isActive, hidden: c.isHidden,
+    id: c.id, name: c.name, kind: c.kind, active: c.isActive, hidden: c.isHidden, shared:c.shareSheet,
     step: c.draftStep, revision: c.revision, updated: c.updatedAt, photo: sql<boolean>`${c.portraitUrl}<>''`,
   }).from(c).where(and(eq(c.ownerId, user.id), eq(c.campaignId, campaign.id)))
     .orderBy(desc(c.isActive), asc(c.name), asc(c.id));
@@ -45,13 +45,13 @@ export default async function Heroes({ searchParams }: { searchParams: Promise<{
           {v.photo && <Thumbnail className="size-16 shrink-0 rounded-lg object-cover" alt="" src={mediaUrl("characters",v.id,0,"thumb",v.updated)}/>}
           <div className="min-w-0">
             <h2>{v.name}</h2>
-            <small>{v.kind === "NPC" && "NPC · "}{v.step ? "Черновик · шаг "+v.step : v.hidden ? "Скрыт от группы" : "Виден группе"}</small>
+            <small>{v.kind === "NPC" && "NPC · "}{v.step ? "Черновик · шаг "+v.step : v.hidden ? "Скрыт от группы" : v.shared?"Группе открыт лист":"Группе открыта карточка"}</small>
           </div>
         </div>
         {!v.step && v.kind === "PC" && <PrimaryHero id={v.id} name={v.name} active={v.active}/>}
         <div className="roster-actions24">
           {!v.step && <Link href={"/game/"+v.id} className="btn24 primary24">Игровой лист</Link>}
-          <Link href={`/characters/${v.id}/edit`} className="btn24">{v.step ? "Продолжить" : "Изменить"}</Link>
+          <Link href={v.step?`/characters/${v.id}/edit`:`/game/${v.id}?profile=1`} className="btn24">{v.step ? "Продолжить" : "Профиль героя"}</Link>
           <form action={deleteCharacterAction}>
             <ActionProgress/>
             <input type="hidden" name="id" value={v.id}/>

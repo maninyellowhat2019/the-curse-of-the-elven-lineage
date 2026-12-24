@@ -77,7 +77,7 @@ export async function createCharacterAction(
       if (value >= MAX_PC_PER_PLAYER) return null;
     }
     const [row] = await tx.insert(characters).values({
-      campaignId: session.campaign!.id, ownerId: session.user.id, ...input, isHidden:true, draftStep,
+      campaignId: session.campaign!.id, ownerId: session.user.id, ...input, isHidden:true, shareSheet:false, draftStep,
     }).returning({id:characters.id});
     return row;
   });
@@ -115,6 +115,7 @@ export async function updateCharacterAction(
     return { error: "Нет прав на редактирование этого персонажа." };
   }
 
+  if(!existing.draftStep)return {error:"Откройте игровой лист для редактирования."};
   if (String(existing.revision) !== formData.get("revision")) {
     const current="Хиты "+existing.hpCurrent+"/"+existing.hpMax+(existing.usesMagic?", мана "+existing.mana+"/"+existing.manaMax:"");
     return {conflict:true,error:"Персонаж уже изменён. "+current+". Скопируйте правки и обновите страницу."};
@@ -129,7 +130,7 @@ export async function updateCharacterAction(
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${session.user.id}))`);
     const scope=ownCharacter(existing.campaignId,session.user.id,id);
     const [row]=await tx.update(characters).set({
-      ...input, kind:existing.kind, draftStep, isHidden:!!draftStep||input.isHidden,
+      ...input, kind:existing.kind, draftStep, isHidden:!!draftStep||input.isHidden, shareSheet:!draftStep&&input.shareSheet,
       portraitUrl:keepPortrait?undefined:input.portraitUrl,
       spellSlots:undefined, spellSlotsUsed:undefined,
       ...(input.usesMagic ? {} : {mana:undefined,manaMax:undefined,spells:undefined,spellAbility:undefined}),

@@ -188,11 +188,11 @@ export default async function RequestsPage({
             const answer = textExcerpt(request.answer, 120);
 
             return (
-              <article id={"request-"+request.id} key={request.id} className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
+              <article id={"request-"+request.id} key={request.id} className="click25 folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Link
                     prefetch={false} href={`/calendar/requests/${request.id}?from=${view}&page=${page}`}
-                    className="min-w-0 flex-1 break-words font-serif text-xl font-semibold transition hover:text-accent"
+                    className="open25 min-w-0 flex-1 break-words font-serif text-xl font-semibold transition hover:text-accent"
                   >
                     {request.title}
                   </Link>

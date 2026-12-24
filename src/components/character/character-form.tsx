@@ -79,18 +79,21 @@ function NumberField({
   min?: number;
   max?: number;
 }) {
+  const [typing,setTyping]=useState<string|null>(null);
   return (
     <Field label={label}>
-      <input
-        type="number" inputMode="numeric" onFocus={e=>e.target.select()}
-        min={min}
-        max={max}
-        value={value}
-        onChange={(event) => onChange(event.target.value === "" ? min : Number(event.target.value))}
-        className={inputClass}
-      />
+      <input type="number" inputMode="numeric" min={min} max={max}
+        value={typing??value} onFocus={e=>e.target.select()} onBlur={()=>setTyping(null)}
+        onChange={e=>{setTyping(e.target.value);onChange(e.target.value===""?min:Number(e.target.value))}}
+        className={inputClass}/>
     </Field>
   );
+}
+
+function OptionalNumber({label,value,update,min=0,placeholder}:{label:string;value:number|null|undefined;update:(v:number|null)=>void;min?:number;placeholder?:string}){
+  return <Field label={label}><input type="number" inputMode={min<0?undefined:"numeric"} min={min} max={9999}
+    className={inputClass} placeholder={placeholder} value={value??""}
+    onChange={e=>update(e.target.value===""?null:Number(e.target.value))}/></Field>
 }
 
 function TextField({
@@ -327,7 +330,7 @@ export function CharacterForm({
         </div>}
       </Section>}
       {step===3&&<>
-      <Section title="Бой" hint="Только для владельца">
+      <Section title="Бой">
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
           <NumberField label="Временные хиты" value={value.hpTemp} onChange={(next) => update("hpTemp", next)} max={9999} />
           <TextField label="Кости хитов" value={value.hitDice} onChange={(next) => update("hitDice", next)} placeholder="9к8" maxLength={20} />
@@ -471,7 +474,7 @@ export function CharacterForm({
         </p>
       </Section>
 
-      <Section title="Атаки" hint="Видно только тебе.">
+      <Section title="Атаки">
         {value.attacks.length === 0 ? (
           <p className="text-sm text-muted">Пока нет атак.</p>
         ) : (
@@ -481,7 +484,7 @@ export function CharacterForm({
                 <TextField label="Название" value={attack.name} onChange={(next) => updateAttack(index, { name: next })} maxLength={80} />
                 <TextField label="Бонус" value={attack.bonus} onChange={(next) => updateAttack(index, { bonus: next })} placeholder="+7" maxLength={20} />
                 <TextField label="Урон" value={attack.damage} onChange={(next) => updateAttack(index, { damage: next })} placeholder="1к8+4" maxLength={80} />
-                <TextField label="Заметки" value={attack.notes} onChange={(next) => updateAttack(index, { notes: next })} maxLength={300} />
+                <TextField label="Личные заметки" value={attack.notes} onChange={(next) => updateAttack(index, { notes: next })} maxLength={300} />
                 <ConfirmDeleteButton
                   kind="attack" objectName={attack.name}
                   onConfirm={() => update("attacks", value.attacks.filter((_, position) => position !== index))}
@@ -522,12 +525,8 @@ export function CharacterForm({
               ))}
             </select>
           </Field>
-          <p className="self-end text-sm text-muted">
-            Сл спасброска: <span className="text-ink">{spellDc ?? "—"}</span>
-          </p>
-          <p className="self-end text-sm text-muted">
-            Бонус атаки: <span className="text-ink">{spellAttack === null ? "—" : formatModifier(spellAttack)}</span>
-          </p>
+          <OptionalNumber label="Спасбросок" value={value.spellDcOverride} update={v=>update("spellDcOverride",v)} placeholder={"Авто · "+(spellDc??"—")}/>
+          <OptionalNumber label="Бонус атаки" min={-9999} value={value.spellAttackOverride} update={v=>update("spellAttackOverride",v)} placeholder={"Авто · "+(spellAttack===null?"—":formatModifier(spellAttack))}/>
         </div>
 
         {value.spells.length === 0 ? (
@@ -552,6 +551,7 @@ export function CharacterForm({
                         ))}
                       </select>
                     </Field>
+                    <OptionalNumber label="Стоимость в мане" value={spell.manaCost} update={v=>updateSpell(index,{manaCost:v})} placeholder="Не указана"/>
                     <Field label="Школа">
                       <select
                         value={spell.school}
@@ -614,12 +614,12 @@ export function CharacterForm({
         </button>
       </Section>
 }
-      <Section title="Умения и черты" hint="Видно только тебе.">
+      <Section title="Умения и черты" >
         <TextArea label="Умения и способности" value={value.features} onChange={(next) => update("features", next)} rows={5} />
         <TextArea label="Черты" value={value.traits} onChange={(next) => update("traits", next)} rows={4} />
       </Section>
 
-      <Section title="Снаряжение" hint={isNpc ? "Личное снаряжение NPC." : "Видно только тебе."}>
+      <Section title="Снаряжение" hint="Видно группе только при открытом листе.">
         <TextArea label="Инвентарь" value={value.equipment} onChange={(next) => update("equipment", next)} rows={4} />
         <div className="grid grid-cols-5 gap-2">
           {COINS.map((coin) => (
@@ -651,12 +651,17 @@ export function CharacterForm({
         <div className="space-y-2">
           <label className="share24">
             <input type="checkbox" checked={!value.isHidden} aria-describedby="share-description"
-              onChange={e=>update("isHidden",!e.target.checked)}/>
+              onChange={e=>{update("isHidden",!e.target.checked);if(!e.target.checked)update("shareSheet",false)}}/>
             Показывать персонажа игрокам кампании
+          </label>
+          <label className="share24">
+            <input type="checkbox" disabled={value.isHidden} checked={value.shareSheet}
+              onChange={e=>update("shareSheet",e.target.checked)}/>
+            Открыть игровой лист группе · только чтение
           </label>
           <p id="share-description" className="text-sm">
             Если открыть доступ, другие игроки увидят во вкладке «Персонажи» карточку с этой страницы.
-            Портрет, раса, класс и уровень будут видны группе. Игровой лист, личная биография и заметки останутся доступны только вам.
+            Портрет, раса, класс и уровень будут видны группе. При открытом листе также видны ресурсы, способности, атаки, снаряжение и магия. Личная биография и заметки всегда закрыты.
           </p>
         </div>
         <div className="access-grid24">

@@ -7,7 +7,7 @@ import {Heart,Droplet,Shield,Footprints,Award,Star,Pencil,BookOpen,Plus,Minus,X}
 import Link,{ProgressLine} from "@/components/navigation-progress";
 import {playCharacterAction} from "@/lib/actions/characters";
 import {playPatch,type PlayState} from "@/lib/character-play";
-import {proficiencyBonus,abilityModifier,formatModifier,passivePerception,spellSaveDc,spellAttackBonus} from "@/lib/dnd";
+import {proficiencyBonus,abilityModifier,formatModifier,passivePerception} from "@/lib/dnd";
 import {restoration,rested,type Counter} from "@/lib/resources";
 import dynamic from "next/dynamic";
 import type {Character} from "@/db/schema";
@@ -15,12 +15,15 @@ import type {Character} from "@/db/schema";
 const CharacterSheet=dynamic(()=>import("./character-sheet").then(m=>m.CharacterSheet),{
   loading:()=><p role="status">Открываем лист…</p>,
 });
+import {applyChange,type Change,type Editor} from "@/lib/sheet";
+const SheetEditor=dynamic(()=>import("./sheet-editor").then(m=>m.SheetEditor),{loading:()=><ProgressLine/>});
+const SpellBook=dynamic(()=>import("./character-sheet").then(m=>m.SpellBook),{loading:()=><p role="status">Открываем заклинания…</p>});
 const Roll=dynamic(()=>import("./roll").then(m=>m.Roll),{
   loading:()=><p role="status">Подготавливаем проверку…</p>,
 });
 
 type Hero=PlayState & Pick<Character,"name"|"charClass"|"race"|"portraitUrl"|"abilities"|"skillProfs"|"hitDice"|"darkvision">;
-const tabs = ["Лист", "Магия", "Ресурсы"] as const;
+const tabs = ["Лист", "Магия"] as const;
 type Tab = (typeof tabs)[number];
 type Operation=Record<string,string>;
 type Modal="hp"|"mana"|"temp"|"conditions"|"counter"|"rest"|"check";
@@ -35,7 +38,7 @@ function Dialog({close,title,children}:{close:()=>void;title:string;children:Rea
 function Gauge({name,value,max,minus,plus,edit,mana=false,counter=false}:{
   name:string;value:number;max:number|null;minus:()=>void;plus:()=>void;edit:()=>void;mana?:boolean;counter?:boolean;
 }){
-  return <div className="gauge24">
+  return <div className={"gauge24"+(mana?" mana25":"")}>
     <button className="glabel24" onClick={edit} aria-label={name+" · изменить значение"}>
       {max!==null&&!counter&&(mana?<Droplet color="#266780" size={18}/>:<Heart color="#953d29" size={18}/>)}
       <span>{name}</span><b aria-live="polite">{value}{max!==null&&<small> / {max}</small>}</b>
@@ -46,9 +49,30 @@ function Gauge({name,value,max,minus,plus,edit,mana=false,counter=false}:{
   </div>
 }
 
-export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:Character;resources?:boolean}){
+export function PlayPanel({initial,sheet:source,resources=false,profile=false}:{initial:Hero;sheet?:Character;resources?:boolean;profile?:boolean}){
   const router=useRouter();
   const [c,set]=useState(initial);
+  const sheet=source?{...source,...c}:undefined;
+  const [editor,setEditor]=useState<Editor|null>(profile?{kind:"profile"}:null);
+  const [lastEdit,markEdit]=useState<{index:number}>();
+  const [notice,announce]=useState("");
+  useEffect(()=>{
+    if(!notice)return;
+    const t=setTimeout(()=>announce(""),1500);
+    return ()=>clearTimeout(t);
+  },[notice]);
+  useEffect(()=>{
+    if(!resources)return;
+    const jump=()=>{
+      const el=document.getElementById("counters25");
+      if(el)el.scrollIntoView();
+      return !!el;
+    };
+    if(jump())return;
+    const observer=new MutationObserver(()=>{if(jump())observer.disconnect()});
+    observer.observe(document.body,{childList:true,subtree:true});
+    return ()=>observer.disconnect();
+  },[resources]);
   const locked=useRef(false);
   const [compact,shrink]=useState(false);
   useEffect(()=>{
@@ -57,16 +81,24 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
     update();
     window.addEventListener("scroll",update,{passive:true});
     return ()=>window.removeEventListener("scroll",update);
-  },[sheet]);
+  },[source]);
   const [pending,busy]=useState(false),[error,fail]=useState(""),[modal,show]=useState<Modal|null>(null);
   const [editing,select]=useState<Counter>(),[amount,change]=useState("1");
-  // Only the explicit “Все счётчики” shortcut requests a different initial tab.
-  const [tab,go]=useState<Tab>(resources ? "Ресурсы" : "Лист");
-  const [query,search]=useState("");
+  const [tab,go]=useState<Tab>("Лист");
+  function edit(target:Editor){
+    if(locked.current)return;
+    fail("");show(null);setEditor(target)
+  }
+  function saved(change:Change){
+    set(prev=>applyChange(prev,change));
+    if(change.entry?.list==="spells")markEdit(change.entry.value?{index:change.entry.index}:undefined);
+    setEditor(null);announce("Сохранено")
+  }
   useEffect(()=>{
-    if(!modal&&!locked.current)set(prev=>initial.revision>=prev.revision?initial:prev);
-    if(!initial.usesMagic&&tab==="Магия")go("Лист");
-  },[initial,tab,modal]);
+    if(!modal&&!editor&&!locked.current)set(prev=>initial.revision>=prev.revision?initial:prev);
+
+  },[initial,tab,modal,editor]);
+  useEffect(()=>{if(!c.usesMagic)go("Лист")},[c.usesMagic]);
   useEffect(()=>{
     // A history restore can fire all three events. Skip refresh if we have
     // left the game, and let an in-flight mutation finish without interruption.
@@ -89,7 +121,7 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
     };
   },[router]);
 
-  const edit=`/characters/${c.id}/edit`,game="/game/"+c.id;
+  const game="/game/"+c.id;
   const prof=proficiencyBonus(c.level);
   const hp=modal==="hp";
   const n=Number(amount);
@@ -118,7 +150,7 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
     locked.current=true;busy(true);fail("");
     try{
       const answer=await playCharacterAction(form);
-      set(answer.state?{...before,...answer.state}:before);
+      set(answer.state&&!answer.conflict?{...before,...answer.state}:before);
       if(answer.error){
         fail(answer.error);
         if(answer.conflict){show(null);router.refresh()}
@@ -128,14 +160,14 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
   }
   const alert=error&&<div role="alert" className="err24">{error} <button className="underline" onClick={()=>{fail("");show(null);router.refresh()}}>Обновить</button></div>;
   const stats=<div className="stats24">
-    <div><b><Shield/>{c.ac}</b>Класс доспехов</div>
-    <div><b><Footprints/>{c.speed} фт</b>Скорость</div>
+    <button onClick={()=>edit({kind:"ac"})}><b><Shield/>{c.ac}<Pencil/></b>Класс доспехов</button>
+    <button onClick={()=>edit({kind:"speed"})}><b><Footprints/>{c.speed} фт<Pencil/></b>Скорость</button>
     <div><b><Award/>+{prof}</b>Бонус мастерства</div>
     <button aria-pressed={c.inspiration} onClick={()=>send("inspiration")}><b><Star fill={c.inspiration?"currentColor":"none"}/>{c.inspiration?"Есть":"Нет"}</b>Вдохновение</button>
   </div>;
   const meters=<div className="meters24">
-    {c.hpMax?<Gauge name="Хиты" value={c.hpCurrent} max={c.hpMax} minus={()=>send("damage",{amount:"1"})} plus={()=>send("heal",{amount:"1"})} edit={()=>open("hp")}/>:<Link href={edit+"?step=2"} className="row24">Указать хиты →</Link>}
-    {c.usesMagic&&(c.manaMax?<Gauge mana name="Мана" value={c.mana} max={c.manaMax} minus={()=>send("spend-mana",{amount:"1"})} plus={()=>send("restore-mana",{amount:"1"})} edit={()=>open("mana")}/>:<Link className="row24" href={edit+"?step=2"}>Указать ману →</Link>)}
+    {c.hpMax?<Gauge name="Хиты" value={c.hpCurrent} max={c.hpMax} minus={()=>send("damage",{amount:"1"})} plus={()=>send("heal",{amount:"1"})} edit={()=>open("hp")}/>:<button className="row24" onClick={()=>edit({kind:"health"})}>Указать хиты →</button>}
+    {c.usesMagic&&(c.manaMax?<Gauge mana name="Мана" value={c.mana} max={c.manaMax} minus={()=>send("spend-mana",{amount:"1"})} plus={()=>send("restore-mana",{amount:"1"})} edit={()=>open("mana")}/>:<button className="row24 mana25" onClick={()=>edit({kind:"mana"})}>Указать ману →</button>)}
     <div className="status24">
       {!!c.hpMax&&<button onClick={()=>open("temp")}>Врем. хиты <b>{c.hpTemp}</b></button>}
       <button onClick={()=>open("conditions")}>{[...c.conditions,c.usesMagic&&c.concentration].filter(Boolean).join(" · ")||"Состояния"}</button>
@@ -153,11 +185,11 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
   const combat=<dl className="combat24" aria-label="Боевые показатели">
     <div><dt>Инициатива</dt><dd>{formatModifier(abilityModifier(c.abilities.dex))}</dd></div>
     <div><dt>Пассивное восприятие</dt><dd>{passivePerception(c.abilities,c.skillProfs,prof)}</dd></div>
-    <div><dt>Кости хитов</dt><dd>{c.hitDice || "—"}</dd></div>
-    <div><dt>Тёмное зрение</dt><dd>{c.darkvision ? c.darkvision+" фт." : "—"}</dd></div>
+    <div><dt><button onClick={()=>edit({kind:"combat"})}>Кости хитов <Pencil className="inline" size={12}/></button></dt><dd>{c.hitDice || "—"}</dd></div>
+    <div><dt><button onClick={()=>edit({kind:"combat"})}>Тёмное зрение <Pencil className="inline" size={12}/></button></dt><dd>{c.darkvision ? c.darkvision+" фт." : "—"}</dd></div>
     {c.exhaustion>0&&<div><dt>Истощение</dt><dd>{c.exhaustion}</dd></div>}
   </dl>;
-  const counters=<section className="paper24 pad24">
+  const counters=<section id="counters25" className="paper24 pad24">
     <div className="flex items-center justify-between gap-1 flex-wrap"><h2>Мои счётчики</h2>
       <button className="touch24" onClick={()=>open("counter")}>＋ Добавить</button></div>
     {!c.counters.length&&<p>Здесь можно считать стрелы, зелья или приёмы.</p>}
@@ -173,10 +205,15 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
     {!sheet&&c.counters.length>2&&<Link className="row24" href={game+"?tab=resources"}>Все счётчики ({c.counters.length}) →</Link>}
   </section>;
   const restText=(kind:"short"|"long")=>rested(c.counters,kind).flatMap((v,i)=>c.counters[i].current===v.current?[]:[v.name+" → "+v.current]).join(", ");
+  const navigation=c.usesMagic&&<nav className="tabs24" aria-label="Разделы игрового листа">
+          {tabs.map(t=><button type="button" key={t} aria-current={tab===t?"page":undefined}
+            onClick={()=>{if(t!==tab)markEdit(undefined);go(t);window.scrollTo(0,0)}}>{t}</button>)}
+        </nav>;
   const feedback=pending?<><ProgressLine/><span className="save24" role="status">Сохраняем…</span></>:alert;
   return <div className={sheet?"playing24":"hero24"}>
-    <fieldset disabled={pending} className="min-w-0 space-y-3">
     {!modal&&feedback}
+    {notice&&<div className="save24" role="status">{notice}</div>}
+    <fieldset disabled={pending||!!editor} className="min-w-0 space-y-3">
     {!sheet?<><section className="paper24 active24">
       <div className="portrait24">
         {c.portraitUrl?<img alt="" src={c.portraitUrl} loading="lazy" decoding="async" fetchPriority="high"/>:<span aria-hidden>{c.name[0]}</span>}
@@ -187,49 +224,48 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
         <div className="hero-actions24">
           <Link className="btn24 primary24" href={game}><BookOpen size={16}/>Игровой лист</Link>
           <Link className="btn24" href="/heroes">Мои герои</Link>
-          <Link className="btn24" aria-label="Изменить героя" href={edit}><Pencil size={16}/></Link>
+          <Link className="btn24" aria-label="Профиль героя" href={game+"?profile=1"}><Pencil size={16}/></Link>
         </div>
       </div>
     </section>{counters}</>:<>
-      {compact&&<button className="summary24" onClick={()=>window.scrollTo(0,0)} aria-label="К ресурсам героя">
+      {compact&&tab==="Лист"&&<button className={"summary24"+(c.usesMagic?" withTabs25":"")} onClick={()=>window.scrollTo(0,0)} aria-label="К ресурсам героя">
         <span>{c.name}</span><b>Хиты {c.hpMax?c.hpCurrent+"/"+c.hpMax:"—"}</b>
         {c.usesMagic&&<b>Мана {c.mana}/{c.manaMax}</b>} ↑
       </button>}
-      <section className="paper24 sticky24">
-        <div className="flex items-center justify-between gap-2 pad24"><h1>{c.name}</h1><Link href={edit} className="btn24">Изменить</Link></div>
+      {c.usesMagic&&<div className="mobileNav25">{navigation}</div>}
+      <section className={"paper24 sticky24 "+(tab==="Магия"?"castingCard25":"")}>
+        <div className="flex items-center justify-between gap-2 pad24">
+          <div className="min-w-0"><h1>{c.name}</h1>
+          <p className="text-sm">{[c.race,c.charClass,c.level+" ур."].filter(Boolean).join(" · ")}</p>
+          <small>{sheet.isHidden?"Скрыт от группы":sheet.shareSheet?"Группе открыт лист":"Группе открыта карточка"}</small></div>
+          <button onClick={()=>edit({kind:"profile"})} className="btn24">Профиль героя</button>
+        </div>
+        {tab==="Магия"&&<button className="manaName25" aria-label="Открыть профиль героя" onClick={()=>edit({kind:"profile"})}>{c.name} <Pencil size={12}/></button>}
         {stats}{meters}{combat}
-        <nav className="tabs24" aria-label="Разделы игрового листа">
-          {tabs.map(t => t === "Магия" && !c.usesMagic ? null : (
-            <button type="button" key={t} aria-current={tab===t?"page":undefined}
-              onClick={()=>{go(t);window.scrollTo(0,0)}}>{t}</button>
-          ))}
-        </nav>
+        {navigation}
       </section>
       <div className="space-y-3 min-w-0">
-        {tab==="Лист"&&<CharacterSheet character={{...sheet,...c}} onCheck={()=>open("check")}/>}
-        {tab==="Магия"&&c.usesMagic&&<section className="paper24 pad24 space-y-3"><h2>Заклинания</h2>
-          {sheet.spellAbility!=="none"&&<p>Сложность {spellSaveDc(sheet.spellAbility,sheet.abilities,prof)} · Атака {formatModifier(spellAttackBonus(sheet.spellAbility,sheet.abilities,prof)??0)}</p>}
-          <input type="search" className="field24 w-full" aria-label="Поиск заклинания" placeholder="Поиск заклинания" value={query} onChange={e=>search(e.target.value)}/>
-          {sheet.spells.filter(v=>v.name.toLowerCase().includes(query.toLowerCase())).map((v,i)=><details className="attack24" key={i}><summary>{v.name||"Без названия"} · {v.level?v.level+" ур.":"Заговор"}</summary>
-            <p>{[v.school,v.castingTime,v.range,v.duration,v.components].filter(Boolean).join(" · ")}</p><p className="whitespace-pre-wrap">{v.description}</p>
-            <button className="btn24" onClick={()=>send("concentration",{concentration:v.name})}>Начать концентрацию</button>
-          </details>)}
-          <Link href={edit+"?step=3"} className="row24">Изменить заклинания →</Link>
-        </section>}
-        {tab==="Ресурсы"&&<>
+        {tab==="Лист"&&<><CharacterSheet character={sheet} edit={edit} onCheck={()=>open("check")}>
+          {counters}
           <div className="paper24 pad24 flex flex-wrap items-center justify-between gap-2">
             <span>Кости хитов · {c.level-c.hitDiceSpent}/{c.level}</span>
             <button type="button" className="btn24" onClick={()=>open("rest")}>Отдых</button>
           </div>
-          {counters}
-        </>}
+        </CharacterSheet>
+        <section className="paper24 pad24"><div className="heading24"><h2>Личные заметки</h2>
+          <button className="touch24" onClick={()=>edit({kind:"notes"})}>Изменить</button></div>
+          <p className="whitespace-pre-wrap">{sheet.notes||"Заметок пока нет."}</p></section></>}
+        {tab==="Магия"&&c.usesMagic&&<SpellBook c={sheet} edit={edit} lastEdit={lastEdit}
+          concentrate={concentration=>send("concentration",{concentration})}/>}
       </div>
     </>}
     </fieldset>
+    {editor&&<SheetEditor target={editor} hero={c} sheet={sheet} close={()=>setEditor(null)} saved={saved}/>}
     {modal&&<Dialog close={()=>open(null)} title={({hp:"Хиты",mana:"Мана",temp:"Временные хиты",counter:editing?"Изменить счётчик":"Новый счётчик",conditions:"Состояния",rest:"Отдых",check:"Проверка"})[modal]}>
       <fieldset disabled={pending} className="space-y-3 min-w-0">
         {feedback}
         {(["hp","mana","temp"].includes(modal))&&<>
+          {modal!=="temp"&&<button className="touch24" onClick={()=>edit({kind:hp?"health":"mana"})}>Изменить текущее значение и максимум →</button>}
           <label>{modal==="temp"?"Новое количество":"На сколько изменить?"}<input className="field24" type="number" min={0} max={9999} inputMode="numeric" value={amount} onFocus={e=>e.target.select()} onChange={e=>change(e.target.value)}/></label>
           <div className="flex flex-wrap gap-2">{[1,2,3,5,10].map(v=><button className="btn24" key={v} onClick={()=>change(String(v))}>{v}</button>)}</div>
           {modal==="temp"?<button className="btn24 primary24" onClick={()=>send("temp",{amount})}>Установить {amount}</button>:<>

@@ -4,7 +4,7 @@ import { mediaUrl } from "@/lib/media-url";
 import type { Metadata } from "next";
 import Link from "@/components/navigation-progress";
 import { getTableColumns, sql } from "drizzle-orm";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { characters } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
@@ -35,6 +35,7 @@ export default async function EditCharacterPage({ params,searchParams }: { param
     notFound();
   }
 
+  if (!character.draftStep) redirect("/game/"+id+"?profile=1");
   return (
     <div className="space-y-5">
       <div>
