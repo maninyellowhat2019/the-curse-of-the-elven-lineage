@@ -1,24 +1,18 @@
 import {requestCounts} from "@/lib/calendar";
 import "../folio24.css";
 import { Suspense, type ReactNode } from "react";
-import Link from "@/components/navigation-progress";
-import { Mail } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { requireSession } from "@/lib/auth";
 
-function RequestsLink({ unread }: { unread?: number }) {
-  return (
-    <Link className="mail24" href="/calendar/requests"
-      aria-label={unread === undefined ? "Запросы" : "Запросы · непрочитанных " + unread}>
-      <Mail size={20}/><span className="hidden lg:inline">Запросы</span>
-      {!!unread && <b>{unread}</b>}
-    </Link>
-  );
-}
-
 async function Notifications({ campaignId, userId }: { campaignId: string; userId: string }) {
   const { unread } = await requestCounts(campaignId, userId);
-  return <RequestsLink unread={unread}/>;
+  if (!unread) return null;
+  return (
+    <span className="request-unread24" title={`Непрочитанных запросов — ${unread}`}>
+      <span className="sr-only">Непрочитанных запросов {unread}</span>
+      <span aria-hidden="true">{unread > 99 ? "99+" : unread}</span>
+    </span>
+  );
 }
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
@@ -28,11 +22,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <AppShell
       user={{ displayName: session.user.displayName, email: session.user.email }}
       role={session.role}
-      mail={session.campaign ? (
-        <Suspense fallback={<RequestsLink/>}>
+      requestBadge={session.campaign ? (
+        <Suspense fallback={null}>
           <Notifications campaignId={session.campaign.id} userId={session.user.id}/>
         </Suspense>
-      ) : <RequestsLink unread={0}/>}
+      ) : null}
     >
       {children}
     </AppShell>

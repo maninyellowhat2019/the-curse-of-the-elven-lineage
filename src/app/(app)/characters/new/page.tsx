@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/navigation-progress";
 import { requireSession } from "@/lib/auth";
-import { emptyCharacterInput } from "@/lib/character-input";
+import { emptyCharacterInput, MAX_PC_PER_PLAYER } from "@/lib/character-input";
 import { isDm } from "@/lib/permissions";
 import { CharacterForm } from "@/components/character/character-form";
 
@@ -27,9 +27,8 @@ export default async function NewCharacterPage({
           {initialKind === "NPC" ? "Новый NPC" : "Новый персонаж"}
         </h1>
         <p className="mt-1 text-sm text-muted">
-          {initialKind === "NPC"
-            ? "Новый NPC скрыт по умолчанию."
-            : "Лимит — 5 личных персонажей на аккаунт."}
+          В каждой кампании у вас может быть до {MAX_PC_PER_PLAYER} личных героев, включая черновики.
+          {canCreateNpc && " NPC не входят в этот лимит и по умолчанию скрыты от группы."}
         </p>
       </div>
 

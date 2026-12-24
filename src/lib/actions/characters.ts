@@ -81,7 +81,7 @@ export async function createCharacterAction(
     }).returning({id:characters.id});
     return row;
   });
-  if (!created) return {error:"Можно создать не больше 5 личных персонажей."};
+  if (!created) return {error:`В этой кампании у вас уже ${MAX_PC_PER_PLAYER} личных героев с учётом черновиков.`};
   afterSave(created.id,draftStep,formData);
 }
 
