@@ -16,7 +16,8 @@ import { CampaignEmblem, FolioMark } from "@/components/folio";
 type AppShellProps = {
   children: ReactNode;
   user: { displayName: string; email: string };
-  role: Role; mail:ReactNode;
+  role: Role;
+  requestBadge: ReactNode;
 };
 
 function isPersonal(path:string){
@@ -28,7 +29,7 @@ function isActivePath(pathname: string, href: string): boolean {
     pathname.startsWith(href) && !isPersonal(pathname);
 }
 
-export function AppShell({ children, user, role, mail }: AppShellProps) {
+export function AppShell({ children, user, role, requestBadge }: AppShellProps) {
   const pathname = usePathname();
   const isHome = pathname === "/";
   const paper=isHome||pathname.startsWith("/game/")||pathname.startsWith("/characters")||pathname==="/heroes";
@@ -54,6 +55,7 @@ export function AppShell({ children, user, role, mail }: AppShellProps) {
           >
             <Home className="size-4" />
             Моя игра
+            {requestBadge}
           </Link>
 
           {sections.map((section) => (
@@ -71,7 +73,6 @@ export function AppShell({ children, user, role, mail }: AppShellProps) {
               {section.label}
             </Link>
           ))}
-          {mail}
         </nav>
 
         <div className="border-t border-line p-3">
@@ -99,7 +100,6 @@ export function AppShell({ children, user, role, mail }: AppShellProps) {
             <CampaignEmblem compact className="size-9"/><span className="font-serif font-bold text-xl truncate text-ink">
               {isHome?"Моя игра":pathname==="/characters"?"Персонажи":pathname.startsWith("/game/")?"Игровой лист":pathname==="/characters/new"?"Новый герой":pathname.endsWith("/edit")?"Редактор":pathname==="/heroes"?"Мои герои":APP_NAME}</span>
           </Link>
-          {mail}
           <details key={pathname} className="relative">
             <summary aria-label="Профиль" className="btn24">{user.displayName[0]}</summary>
             <div className="paper24 absolute right-0 top-full w-56 p-3 space-y-2">
@@ -124,12 +124,13 @@ export function AppShell({ children, user, role, mail }: AppShellProps) {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 border-t-2 py-2.5 text-center text-[10px] leading-tight transition min-[380px]:text-[11px] ${
+                  className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 border-t-2 py-2.5 text-center text-[10px] leading-tight transition min-[380px]:text-[11px] ${
                     active ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"
                   }`}
                 >
                   {item.ornament ? <FolioMark kind={item.ornament} className="size-5" /> : <item.icon className="size-5" />}
                   {item.label}
+                  {item.href === "/" && requestBadge}
                 </Link>
               );
             })}

@@ -161,14 +161,12 @@ export function PlayPanel({initial,sheet,resources=false}:{initial:Hero;sheet?:C
     <div className="flex items-center justify-between gap-1 flex-wrap"><h2>Мои счётчики</h2>
       <button className="touch24" onClick={()=>open("counter")}>＋ Добавить</button></div>
     {!c.counters.length&&<p>Здесь можно считать стрелы, зелья или приёмы.</p>}
-    {c.counters.slice(0,sheet?undefined:2).map((v,i)=><div key={v.id}>
+    {c.counters.slice(0,sheet?undefined:2).map(v=><div key={v.id}>
       <Gauge name={v.name} value={v.current} max={v.max} counter edit={()=>open("counter",v)}
        plus={()=>send("counter-change",{counter:v.id,current:String(v.current+1)})}
        minus={()=>send("counter-change",{counter:v.id,current:String(v.current-1)})}/>
       {sheet&&<div className="flex items-center justify-end gap-2 border-b border-line pb-2 mb-2">
         <small className="mr-auto">{restoration[v.reset]}</small>
-        <button className="btn24" aria-label={v.name+" выше"} disabled={!i} onClick={()=>send("counter-up",{counter:v.id})}>↑</button>
-        <button className="btn24" aria-label={v.name+" ниже"} disabled={i===c.counters.length-1} onClick={()=>send("counter-down",{counter:v.id})}>↓</button>
         <button className="btn24" onClick={()=>open("counter",v)}>Изменить</button>
       </div>}
     </div>)}

@@ -65,7 +65,26 @@ test("отдых меняет только выбранные ресурсы",()
   const hero={...base,counters:(["short","long","any","manual"] as const).map(reset=>({reset,name:reset,id:reset,max:5,current:1}))};
   assert.deepEqual(act(hero,"short-rest",{dice:"0",healing:"0"}).counters.map(c=>c.current),[5,1,5,1]);
   assert.deepEqual(act(hero,"long-rest").counters.map(c=>c.current),[1,5,5,1]);
-  assert.equal(act(hero,"counter-up",{counter:"any"}).counters[1].id,"any");
+});
+test("счётчики остаются на своих местах при правках, новые добавляются в конец",()=>{
+  const counters=["c","a","b"].map(id=>({id,name:id,current:1,max:4,reset:"short" as const}));
+  const hero={...base,counters};
+  const form={name:"Стрелы",current:"3",max:"4",reset:"long"};
+  const edited=act(hero,"counter-save",{...form,counter:"b",position:"1"});
+  assert.deepEqual(edited.counters,[counters[0],counters[1],{id:"b",name:"Стрелы",current:3,max:4,reset:"long"}]);
+  const added=act(edited,"counter-save",{...form,name:"Зелья"});
+  assert.deepEqual(added.counters.map(v=>v.id),["c","a","b","id1"]);
+  const changed=act(added,"counter-change",{counter:"b",current:"2"});
+  const removed=act(changed,"counter-remove",{counter:"a"});
+  assert.deepEqual(removed.counters.map(v=>v.id),["c","b","id1"]);
+  assert.equal(removed.counters[1].current,2);
+});
+test("старые команды перестановки счётчиков отклоняются",()=>{
+  const counters=["a","b","c"].map(id=>({id,name:id,current:1,max:4,reset:"manual" as const}));
+  for (const op of ["counter-up","counter-down"]) {
+    assert.equal(playPatch({...base,counters},{op,counter:"b"}).ok,false);
+  }
+  assert.deepEqual(counters.map(v=>v.id),["a","b","c"]);
 });
 test("скрытые по умолчанию, секретные поля нельзя отметить открытыми",()=>{
   const raw={...emptyCharacterInput(),name:"Торвин",bio:"Тайна",openFields:["race","bio","hpCurrent","notes"]};

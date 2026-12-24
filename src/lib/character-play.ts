@@ -37,7 +37,7 @@ export function playPatch(c: PlayState, fields: Record<string, unknown>, newId=(
       if(mana<0 || mana>c.manaMax) return fail("Количество маны выходит за пределы шкалы.");
       patch={mana}; break;
     }
-    case "counter-save": case "counter-remove": case "counter-up": case "counter-down": case "counter-change": {
+    case "counter-save": case "counter-remove": case "counter-change": {
       const counters=[...c.counters];
       const index=counters.findIndex(x=>x.id===fields.counter);
       if(index<0 && (op!=="counter-save" || fields.counter)) return fail("Счётчик недоступен.");
@@ -52,14 +52,10 @@ export function playPatch(c: PlayState, fields: Record<string, unknown>, newId=(
         if(!item && counters.length>=40) return fail("Максимум 40 счётчиков на героя.");
         counters[index<0?counters.length:index]={id:item?.id??newId(),name,max,current,reset:fields.reset as Counter["reset"]};
       } else if(op==="counter-remove") counters.splice(index,1);
-      else if(op==="counter-change"){
+      else {
         const current=boundedInt(fields.current,0,item.max??9999);
         if(current===null) return fail("Проверьте новое значение.");
         counters[index]={...item,current};
-      } else {
-        const target=index+(op==="counter-up"?-1:1);
-        if(!counters[target]) return fail("Счётчик уже на краю списка.");
-        [counters[index],counters[target]]=[counters[target],item];
       }
       patch={counters}; break;
     }

@@ -21,16 +21,23 @@ export default async function Heroes({ searchParams }: { searchParams: Promise<{
     step: c.draftStep, revision: c.revision, updated: c.updatedAt, photo: sql<boolean>`${c.portraitUrl}<>''`,
   }).from(c).where(and(eq(c.ownerId, user.id), eq(c.campaignId, campaign.id)))
     .orderBy(desc(c.isActive), asc(c.name), asc(c.id));
-  const n = rows.filter(v => v.kind === "PC").length;
+  const heroCount = rows.filter(v => v.kind === "PC").length;
+  const npcCount = rows.length - heroCount;
 
   return <div className="space-y-4">
     <h1 className="title24 hidden lg:block">Мои герои</h1>
     <div className="flex flex-wrap items-center gap-2">
-      <p className="mr-auto">Герои и черновики · {n} из {MAX_PC_PER_PLAYER}</p>
-      {n < MAX_PC_PER_PLAYER && <Link href="/characters/new" className="btn24 primary24">Создать героя</Link>}
+      <div className="mr-auto">
+        <p className="font-medium">Личные герои · {heroCount} из {MAX_PC_PER_PLAYER}</p>
+        <p className="text-sm text-muted">Черновики героев входят в лимит.</p>
+        {(role === "DM" || npcCount > 0) && (
+          <p className="mt-1 text-sm"><strong>NPC · {npcCount}</strong> — не входят в лимит героев.</p>
+        )}
+      </div>
+      {heroCount < MAX_PC_PER_PLAYER && <Link href="/characters/new" className="btn24 primary24">Создать героя</Link>}
       {role === "DM" && <Link href="/characters/new?kind=npc" className="btn24">Создать NPC</Link>}
     </div>
-    {n > 0 && <p className="text-sm">Основной герой появится в «Моей игре» на всех ваших устройствах.</p>}
+    {heroCount > 0 && <p className="text-sm">Основной герой появится в «Моей игре» на всех ваших устройствах.</p>}
     {error && <p className="err24" role="alert">Персонаж уже изменён или удалён. Проверьте список перед повторной попыткой.</p>}
     {rows.map(v => (
       <article className="paper24 roster24" key={v.id}>
