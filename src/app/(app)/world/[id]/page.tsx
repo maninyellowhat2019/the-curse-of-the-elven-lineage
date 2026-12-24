@@ -172,7 +172,7 @@ export default async function WorldArticlePage({
                 <form action={deleteWorldArticleAction}><ActionProgress/>
                   <input type="hidden" name="id" value={article.id} />
                   <ConfirmDeleteButton
-                    message="Удалить статью? Действие необратимо."
+                    kind="article" objectName={article.title}
                     className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300 transition hover:bg-red-500/20"
                   >
                     <Trash2 className="size-4" />

@@ -8,7 +8,8 @@ import { eq, getTableColumns, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters, items } from "@/db/schema";
 import { canEditItem } from "@/lib/items";
-import { canViewCharacter } from "@/lib/characters";
+import { itemOwnerVisible } from "@/lib/card";
+import { and } from "drizzle-orm";
 import { parseItemInput } from "@/lib/item-input";
 import { requireSession, type Session } from "@/lib/auth";
 
@@ -35,22 +36,20 @@ function readPayload(formData: FormData): unknown {
 async function ownerError(
   session: Session,
   ownerCharacterId: string,
-  keepId?: string | null,
 ): Promise<string | null> {
-  if (!ownerCharacterId || !session.campaign || ownerCharacterId === keepId) {
+  if (!ownerCharacterId || !session.campaign) {
     return null;
   }
 
   const [character] = await getDb()
     .select({ campaignId: characters.campaignId, ownerId: characters.ownerId, isHidden: characters.isHidden })
     .from(characters)
-    .where(eq(characters.id, ownerCharacterId))
+    .where(and(eq(characters.id, ownerCharacterId),itemOwnerVisible(session.user.id)))
     .limit(1);
 
   if (
     !character ||
-    character.campaignId !== session.campaign.id ||
-    !canViewCharacter({ userId: session.user.id, role: session.role }, character)
+    character.campaignId !== session.campaign.id
   ) {
     return "Выбранный персонаж недоступен.";
   }
@@ -120,11 +119,7 @@ export async function updateItemAction(
   }
 
   const keepOwner=(raw as {preserveOwner?:unknown})?.preserveOwner===true&&!parsed.value.ownerCharacterId;
-  const ownerProblem = await ownerError(
-    session,
-    keepOwner?existing.ownerCharacterId??"":parsed.value.ownerCharacterId,
-    existing.ownerCharacterId,
-  );
+  const ownerProblem = keepOwner ? null : await ownerError(session, parsed.value.ownerCharacterId);
 
   if (ownerProblem) {
     return { error: ownerProblem };

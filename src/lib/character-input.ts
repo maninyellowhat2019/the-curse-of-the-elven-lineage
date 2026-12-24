@@ -17,6 +17,11 @@ import {
 export type CharacterInput = {
   kind: EntityKind;
   isHidden: boolean;
+  publicName: string;
+  publicBio: string;
+  usesMagic: boolean;
+  manaMax: number;
+  mana: number;
   name: string;
   age: string;
   race: string;
@@ -82,7 +87,8 @@ function asInt(value: unknown, fallback: number, min: number, max: number): numb
 export function emptyCharacterInput(kind: EntityKind = "PC"): CharacterInput {
   return {
     kind,
-    isHidden: kind === "NPC",
+    isHidden: true, publicName:"", publicBio:"",
+    usesMagic:false, mana:0, manaMax:0,
     name: "",
     age: "",
     race: "",
@@ -133,6 +139,11 @@ export function parseCharacterInput(raw: unknown): ParseResult {
     return { ok: false, error: "Укажите имя персонажа." };
   }
 
+  for(const [key,limit,label] of [["mana","manaMax","Мана"],["hpCurrent","hpMax","Хиты"]] as const){
+    const value=Number(source[key]??0), max=Number(source[limit]??0);
+    if(!Number.isInteger(max)||!Number.isInteger(value)||max<0||max>9999||value<0||value>max)
+      return {ok:false,error:label+" — укажите целые значения от 0 до 9999. Остаток не может превышать максимум."};
+  }
   const abilitiesSource = (source.abilities ?? {}) as Record<string, unknown>;
   const abilities = { ...DEFAULT_ABILITIES };
 
@@ -215,7 +226,12 @@ export function parseCharacterInput(raw: unknown): ParseResult {
     ok: true,
     value: {
       kind: source.kind === "NPC" ? "NPC" : "PC",
-      isHidden: source.isHidden === true,
+      isHidden: source.isHidden !== false,
+      publicName: asString(source.publicName,80).trim(),
+      publicBio: asString(source.publicBio,TEXT_LIMIT).trim(),
+      usesMagic:source.usesMagic === true,
+      manaMax:asInt(source.manaMax,0,0,9999),
+      mana:asInt(source.mana,0,0,9999),
       name,
       age: asString(source.age, 40),
       race: asString(source.race, 60),
@@ -242,9 +258,9 @@ export function parseCharacterInput(raw: unknown): ParseResult {
       conditions: Array.isArray(source.conditions)
         ? source.conditions
             .filter((entry): entry is string => typeof entry === "string")
-            .map((entry) => entry.slice(0, 60))
+            .map((entry) => entry.slice(0, 80))
             .filter(Boolean)
-            .slice(0, 20)
+            .slice(0, 30)
         : [],
       spellAbility: [...ABILITY_KEYS, "none"].includes(source.spellAbility as string)
         ? (source.spellAbility as AbilityKey | "none")
@@ -266,6 +282,11 @@ export function parseCharacterInput(raw: unknown): ParseResult {
 export function characterToInput(character: {
   kind: EntityKind;
   isHidden: boolean;
+  publicName: string;
+  publicBio: string;
+  usesMagic: boolean;
+  manaMax: number;
+  mana: number;
   name: string;
   age: string;
   race: string;
@@ -305,6 +326,8 @@ export function characterToInput(character: {
   return {
     kind: character.kind,
     isHidden: character.isHidden,
+    publicName:character.publicName, publicBio:character.publicBio,
+    usesMagic:character.usesMagic, mana:character.mana, manaMax:character.manaMax,
     name: character.name,
     age: character.age,
     race: character.race,

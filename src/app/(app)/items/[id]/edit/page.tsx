@@ -59,7 +59,7 @@ export default async function EditItemPage({ params }: { params: Promise<{ id: s
         <p className="mt-1 text-sm text-muted">Карточка будет удалена без возможности восстановления.</p>
         <input type="hidden" name="id" value={item.id} />
         <div className="mt-3">
-          <ConfirmDeleteButton message="Удалить предмет? Действие необратимо.">
+          <ConfirmDeleteButton kind="item" objectName={item.name}>
             Удалить предмет
           </ConfirmDeleteButton>
         </div>

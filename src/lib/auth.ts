@@ -78,22 +78,18 @@ export type Session = {
   role: Role;
 };
 
-/** Текущая сессия. Кэшируется в пределах одного запроса. */
-export const getSession = cache(async (): Promise<Session | null> => {
-  const store = await cookies();
-  const token = store.get(SESSION_COOKIE)?.value;
-
-  if (!token) {
-    return null;
-  }
-
-  const rows = await timedRead("auth.session",getDb()
+// A query fragment, never a cross-request authorization cache. Pages can read
+// their data in the same statement and snapshot as the session check.
+export const sessionSource = cache(async () => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  return getDb()
     .select({
-      id: users.id,
+      userId: sessions.userId,
       email: users.email,
       displayName: users.displayName,
       role: memberships.role,
-      campaignId: campaigns.id,
+      campaignId: memberships.campaignId,
       campaignName: campaigns.name,
     })
     .from(sessions)
@@ -101,7 +97,16 @@ export const getSession = cache(async (): Promise<Session | null> => {
     .leftJoin(memberships, eq(memberships.userId, users.id))
     .leftJoin(campaigns, eq(campaigns.id, memberships.campaignId))
     .where(and(eq(sessions.id, hashToken(token)), gt(sessions.expiresAt, new Date())))
-    .limit(1));
+    .orderBy(memberships.createdAt, memberships.campaignId)
+    .limit(1)
+    .as("viewer");
+});
+
+/** Текущая сессия. Кэшируется в пределах одного запроса. */
+export const getSession = cache(async (): Promise<Session | null> => {
+  const viewer = await sessionSource();
+  if (!viewer) return null;
+  const rows = await timedRead("auth.session", getDb().select().from(viewer));
 
   const row = rows[0];
 
@@ -111,7 +116,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
 
   return {
     user: {
-      id: row.id,
+      id: row.userId,
       email: row.email,
       displayName: row.displayName,
     },

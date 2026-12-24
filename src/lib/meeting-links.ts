@@ -1,21 +1,53 @@
-import {and,eq,or,asc} from "drizzle-orm";
-import {getDb} from "@/db";
-import {characters,items,worldArticles,meetingWorldLinks,meetingCharacterLinks,meetingItemLinks,type Role} from "@/db/schema";
-import {worldVisibilityFilter} from "@/lib/world";
-type Viewer={userId:string;role:Role};
-export function visibleNpc(campaignId:string,viewer:Viewer){
- return and(eq(characters.campaignId,campaignId),eq(characters.kind,"NPC"),or(eq(characters.isHidden,false),eq(characters.ownerId,viewer.userId)));
+import { cardName } from "@/lib/card";
+import { and, eq, or, sql } from "drizzle-orm";
+import { getDb } from "@/db";
+import {
+  characters, items, worldArticles, meetingWorldLinks, meetingCharacterLinks, meetingItemLinks, type Role,
+} from "@/db/schema";
+import { worldVisibilityFilter } from "@/lib/world";
+import { timedRead } from "@/lib/performance";
+
+type Viewer = {userId:string; role:Role};
+export function visibleNpc(campaignId:string, viewer:Viewer) {
+  return and(eq(characters.campaignId,campaignId),eq(characters.kind,"NPC"),
+    or(eq(characters.isHidden,false),eq(characters.ownerId,viewer.userId)));
 }
-export async function loadMeetingLinks(campaignId:string,viewer:Viewer,meetingId:string){
- const db=getDb();
- const [articles,npcs,things,articleOptions,npcOptions,itemOptions]=await Promise.all([
- db.select({id:worldArticles.id,label:worldArticles.title}).from(meetingWorldLinks).innerJoin(worldArticles,eq(worldArticles.id,meetingWorldLinks.articleId)).where(and(eq(meetingWorldLinks.meetingId,meetingId),eq(worldArticles.campaignId,campaignId),worldVisibilityFilter(viewer))).orderBy(asc(worldArticles.title)),
- db.select({id:characters.id,label:characters.name}).from(meetingCharacterLinks).innerJoin(characters,eq(characters.id,meetingCharacterLinks.characterId)).where(and(eq(meetingCharacterLinks.meetingId,meetingId),visibleNpc(campaignId,viewer))).orderBy(asc(characters.name)),
- db.select({id:items.id,label:items.name}).from(meetingItemLinks).innerJoin(items,eq(items.id,meetingItemLinks.itemId)).where(and(eq(meetingItemLinks.meetingId,meetingId),eq(items.campaignId,campaignId))).orderBy(asc(items.name)),
- db.select({id:worldArticles.id,label:worldArticles.title}).from(worldArticles).where(and(eq(worldArticles.campaignId,campaignId),worldVisibilityFilter(viewer))).orderBy(asc(worldArticles.title)),
- db.select({id:characters.id,label:characters.name}).from(characters).where(visibleNpc(campaignId,viewer)).orderBy(asc(characters.name)),
- db.select({id:items.id,label:items.name}).from(items).where(eq(items.campaignId,campaignId)).orderBy(asc(items.name))
- ]);
- return [{kind:"world",title:"Статьи мира",href:"/world/",rows:articles,options:articleOptions},{kind:"npc",title:"Встреченные NPC",href:"/characters/",rows:npcs,options:npcOptions},{kind:"item",title:"Найденные предметы",href:"/items/",rows:things,options:itemOptions}];
+type Kind = "world" | "npc" | "item";
+type Option = {id:string; label:string};
+type Group = {kind:Kind; title:string; href:string; rows:Option[]; options:Option[]};
+
+export async function loadMeetingLinks(campaignId:string, viewer:Viewer, meetingId:string) {
+  // Composite primary keys guarantee at most one matching link per target.
+  // UNION ALL keeps independent collections separate. No cross product.
+  const result = await timedRead("meeting.links", getDb().execute<Option & {kind:Kind; linked:boolean}>(sql`
+    select 'world' as kind, ${worldArticles.id} as id, ${worldArticles.title} as label,
+      ${meetingWorldLinks.meetingId} is not null as linked
+    from ${worldArticles}
+    left join ${meetingWorldLinks} on ${meetingWorldLinks.articleId} = ${worldArticles.id}
+      and ${meetingWorldLinks.meetingId} = ${meetingId}
+    where ${and(eq(worldArticles.campaignId,campaignId),worldVisibilityFilter(viewer))}
+    union all
+    select 'npc', ${characters.id}, ${cardName}, ${meetingCharacterLinks.meetingId} is not null
+    from ${characters}
+    left join ${meetingCharacterLinks} on ${meetingCharacterLinks.characterId} = ${characters.id}
+      and ${meetingCharacterLinks.meetingId} = ${meetingId}
+    where ${visibleNpc(campaignId,viewer)}
+    union all
+    select 'item', ${items.id}, ${items.name}, ${meetingItemLinks.meetingId} is not null
+    from ${items}
+    left join ${meetingItemLinks} on ${meetingItemLinks.itemId} = ${items.id}
+      and ${meetingItemLinks.meetingId} = ${meetingId}
+    where ${eq(items.campaignId,campaignId)}
+    order by kind, label, id
+  `));
+  const groups:Record<Kind, Group> = {
+    world:{kind:"world",title:"Статьи мира",href:"/world/",rows:[],options:[]},
+    npc:{kind:"npc",title:"Встреченные NPC",href:"/characters/",rows:[],options:[]},
+    item:{kind:"item",title:"Найденные предметы",href:"/items/",rows:[],options:[]},
+  };
+  for (const {kind,id,label,linked} of result) {
+    groups[kind][linked ? "rows" : "options"].push({id,label});
+  }
+  return Object.values(groups);
 }
 export type MeetingLinkGroups=Awaited<ReturnType<typeof loadMeetingLinks>>;

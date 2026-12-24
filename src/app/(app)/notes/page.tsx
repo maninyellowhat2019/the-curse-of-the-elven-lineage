@@ -209,7 +209,7 @@ export default async function NotesPage({
                     <form action={deleteNoteAction}><ActionProgress/>
                       <input type="hidden" name="id" value={note.id} />
                       <ConfirmDeleteButton
-                        message="Удалить заметку? Действие необратимо."
+                        kind="note" objectName={note.title}
                         className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-2 text-xs text-danger-ink transition hover:bg-danger/20"
                       >
                         <Trash2 className="size-3.5" />

@@ -59,7 +59,7 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
     })
     .from(meetings)
     .innerJoin(users, eq(users.id, meetings.createdBy))
-    .where(and(scope,year?sql`left(${meetings.meetingDate}::text,4)=${year}`:undefined))
+    .where(and(scope,year && year !== "0000" ? sql`${meetings.meetingDate} between ${year+"-01-01"}::date and ${year+"-12-31"}::date` : year ? sql`false` : undefined))
     .orderBy(desc(meetings.meetingDate), desc(meetings.createdAt),desc(meetings.id)).limit(PAGE_SIZE+1).offset((page-1)*PAGE_SIZE));
   const [yearRows,counts,results]=await Promise.all([yearsPromise,countPromise,rowsPromise]);
   const years=yearRows.map(row=>row.year);
@@ -195,7 +195,7 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
                     <form action={deleteMeetingAction}><ActionProgress/>
                       <input type="hidden" name="id" value={meeting.id} />
                       <ConfirmDeleteButton
-                        message="Удалить запись о встрече? Действие необратимо."
+                        kind="meeting" objectName={formatMeetingDate(meeting.meetingDate)}
                         title="Удалить встречу"
                         ariaLabel="Удалить встречу"
                         className="flex size-11 items-center justify-center rounded-lg border border-line bg-panel-2 text-muted transition hover:border-danger/40 hover:text-danger-ink"

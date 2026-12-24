@@ -1,4 +1,5 @@
 "use client";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import {ActionProgress} from "@/components/navigation-progress";
 
 
@@ -112,14 +113,14 @@ export function ItemForm({
               <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
             </label>
             {value.portraitUrl ? (
-              <button
-                type="button"
-                onClick={() => update("portraitUrl", "")}
+              <ConfirmDeleteButton
+                kind="image" objectName={value.name}
+                onConfirm={() => update("portraitUrl", "")}
                 className="flex items-center gap-1.5 text-xs text-muted transition hover:text-danger-ink"
               >
                 <X className="size-3.5" />
                 Убрать
-              </button>
+              </ConfirmDeleteButton>
             ) : null}
             {imageError ? <p className="text-xs text-danger-ink">{imageError}</p> : null}
           </div>

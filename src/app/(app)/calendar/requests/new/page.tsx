@@ -46,6 +46,7 @@ export default async function NewRequestPage({
         </p>
       </div>
 
+      {params.meeting&&!defaultMeeting&&<p role="alert">Эта встреча недоступна. Выберите другую дату.</p>}
       {meetingOptions.length === 0 ? (
         <div className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-8 text-center">
           <p className="text-sm text-muted">

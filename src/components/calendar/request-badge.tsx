@@ -1,7 +1,7 @@
 import { CheckCircle2, Clock, Globe, Lock } from "lucide-react";
 import type { RequestStatus } from "@/db/schema";
 
-export function RequestStatusBadge({ status }: { status: RequestStatus }) {
+export function RequestStatusBadge({ status, answered, reopened }: { status: RequestStatus; answered?:boolean;reopened?:boolean }) {
   const done = status === "DONE";
 
   return (
@@ -13,7 +13,7 @@ export function RequestStatusBadge({ status }: { status: RequestStatus }) {
       }`}
     >
       {done ? <CheckCircle2 className="size-3" /> : <Clock className="size-3" />}
-      {done ? "Выполнен" : "Ожидает ответа"}
+      {done ? "Решено" : reopened ? (answered?"В работе · ответ сохранён":"Снова в работе") : answered?"Ответ отправлен":"Ждёт ответа"}
     </span>
   );
 }

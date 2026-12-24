@@ -1,3 +1,4 @@
+import { cardName,itemOwnerVisible } from "@/lib/card";
 import { characters, type Item, type Role } from "@/db/schema";
 import { and, asc, eq, or } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -16,13 +17,13 @@ export function canEditItem(viewer: Viewer, item: Pick<Item, "createdBy">): bool
 /** Персонажи, которых пользователь может назначить владельцем предмета. */
 export async function loadCharacterOptions(campaignId: string, viewer: Viewer) {
   return getDb()
-    .select({ id: characters.id, name: characters.name, kind: characters.kind })
+    .select({ id: characters.id, name: cardName, kind: characters.kind })
     .from(characters)
     .where(
       and(
         eq(characters.campaignId, campaignId),
-        or(eq(characters.isHidden, false), eq(characters.ownerId, viewer.userId)),
+        itemOwnerVisible(viewer.userId),
       ),
     )
-    .orderBy(asc(characters.name));
+    .orderBy(asc(cardName));
 }

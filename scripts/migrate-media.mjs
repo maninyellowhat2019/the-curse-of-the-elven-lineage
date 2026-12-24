@@ -6,6 +6,7 @@
  */
 import "dotenv/config";
 import postgres from "postgres";
+import { jsonBatches } from "./db-batches.mjs";
 import { assertPrivateBucket, digest, getStored, inspectImage, parseReference, storageConfig, storeImage } from "../src/lib/media-storage.mjs";
 
 const tables = ["world_articles", "items", "characters"];
@@ -109,37 +110,41 @@ async function planRows(db, config) {
   for (const table of tables) {
     if (mode === "--repair-json" && table !== "world_articles") continue;
     let lastId = null;
+    // At most eight 3.3 MB legacy galleries (plus covers) or 32 portraits.
+    const pageSize = table === "world_articles" ? 8 : 32;
     while (true) {
       const rows = table === "world_articles"
         ? await db`select id, campaign_id, xmin::text as version, cover_url,
             images::text as gallery_json, inline_links::text as links_json
             from public.world_articles
             where (${lastId}::uuid is null or id > ${lastId}::uuid)
-            order by id limit 1`
+            order by id limit ${pageSize}`
         : await db`select id, campaign_id, xmin::text as version, portrait_url
             from public.${db(table)} where portrait_url <> ''
             and (${lastId}::uuid is null or id > ${lastId}::uuid)
-            order by id limit 1`;
+            order by id limit ${pageSize}`;
       if (!rows.length) break;
-      const row = rows[0];
-      lastId = row.id;
-      try {
-        const {values, gallery, links} = parseRow(table, row);
-        if (gallery?.wrapped) report.wrappedGalleries++;
-        if (links?.wrapped) report.wrappedLinkMaps++;
-        const normalize = gallery?.wrapped || links?.wrapped;
-        if (mode === "--repair-json" && !normalize) continue;
-        const next = [];
-        for (const v of values) next.push(await prepareImage(v, row.campaign_id, config));
-        if (mode === "--dry-run") continue;
-        if (!normalize && next.every((value, i) => value === values[i])) continue;
-        updates.push({table, id:row.id, campaign:row.campaign_id, version:row.version,
-          next, fixLinks: !!links?.wrapped});
-      } catch (error) {
-        report.failed++;
-        const detail = error instanceof SafeError ? error.message : "Ошибка проверки изображения или Storage";
-        console.error(table, row.id, detail);
+      for (const row of rows) {
+        try {
+          const {values, gallery, links} = parseRow(table, row);
+          if (gallery?.wrapped) report.wrappedGalleries++;
+          if (links?.wrapped) report.wrappedLinkMaps++;
+          const normalize = gallery?.wrapped || links?.wrapped;
+          if (mode === "--repair-json" && !normalize) continue;
+          const next = [];
+          for (const v of values) next.push(await prepareImage(v, row.campaign_id, config));
+          if (mode === "--dry-run") continue;
+          if (!normalize && next.every((value, i) => value === values[i])) continue;
+          updates.push({table, id:row.id, campaign:row.campaign_id, version:row.version,
+            next, fixLinks: !!links?.wrapped});
+        } catch (error) {
+          report.failed++;
+          const detail = error instanceof SafeError ? error.message : "Ошибка проверки изображения или Storage";
+          console.error(table, row.id, detail);
+        }
       }
+      lastId = rows[rows.length-1].id;
+      if (rows.length < pageSize) break;
     }
   }
   return updates;
@@ -149,28 +154,35 @@ async function commitPlan(db, updates) {
   if (updates.length === 0) return;
   console.error("Сохранение изменений в БД. Записей к обновлению", updates.length);
   await db.begin(async tx => {
-    for (const {table, id, campaign, version, next, fixLinks} of updates) {
-      // Current row must be the same version we read. Untouched text, ownership,
-      // order, timestamps and relationships stay exactly as they were.
-      const [saved] = table === "world_articles"
-        ? await tx`update public.world_articles
-              set cover_url = ${next[0]},
-                  images = ${JSON.stringify(next.slice(1))}::text::jsonb,
-                  inline_links = case when ${fixLinks}::boolean
-                    then (inline_links #>> '{}')::jsonb else inline_links end
-              where id = ${id} and campaign_id = ${campaign} and xmin::text = ${version}
-              returning id, jsonb_typeof(images) as gallery_type,
-                jsonb_typeof(inline_links) as links_type, jsonb_array_length(images) as slots`
-        : await tx`update public.${tx(table)} set portrait_url = ${next[0]}
-              where id = ${id} and campaign_id = ${campaign} and xmin::text = ${version}
-              returning id`;
-      if (!saved) {
-        report.skipped++;
-        throw new SafeError("Запись изменилась во время переноса. Транзакция отменена. Повторите проверку.");
-      }
-      if (table === "world_articles") {
-        requireValue(saved.gallery_type === "array" && saved.links_type === "object" &&
-          Number(saved.slots) === next.length - 1, "Ошибка проверки галереи. Транзакция отменена.");
+    for (const table of tables) {
+      // Retain the single transaction, campaign scope, xmin compare-and-swap
+      // and validation for every returned row. A conflict rolls back all pages.
+      const records = updates.filter(row => row.table === table).map(row => ({
+        id:row.id, campaign:row.campaign, version:row.version,
+        portrait:row.next[0], gallery:row.next.slice(1), repair:row.fixLinks,
+      }));
+      for (const {text,count} of jsonBatches(records)) {
+        const input = tx`jsonb_to_recordset(${text}::text::jsonb)
+          as b(id uuid,campaign uuid,version text,portrait text,gallery jsonb,repair boolean)`;
+        const saved = table === "world_articles"
+          ? await tx`update public.world_articles a
+              set cover_url=b.portrait, images=b.gallery,
+                inline_links=case when b.repair then (a.inline_links #>> '{}')::jsonb else a.inline_links end
+              from ${input}
+              where a.id=b.id and a.campaign_id=b.campaign and a.xmin::text=b.version
+              returning a.images=b.gallery as same_gallery,
+                jsonb_typeof(a.images) as gallery_type, jsonb_typeof(a.inline_links) as links_type`
+          : await tx`update public.${tx(table)} a set portrait_url=b.portrait
+              from ${input}
+              where a.id=b.id and a.campaign_id=b.campaign and a.xmin::text=b.version
+              returning a.id`;
+        if (saved.length !== count) {
+          report.skipped++;
+          throw new SafeError("Запись изменилась во время переноса. Транзакция отменена. Повторите проверку.");
+        }
+        if (table === "world_articles") requireValue(saved.every(row => row.same_gallery &&
+          row.gallery_type === "array" && row.links_type === "object"),
+          "Ошибка проверки галереи. Транзакция отменена.");
       }
     }
   });

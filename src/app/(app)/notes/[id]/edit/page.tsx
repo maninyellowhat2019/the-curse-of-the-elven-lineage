@@ -51,7 +51,7 @@ export default async function EditNotePage({ params }: { params: Promise<{ id: s
         <p className="mt-1 text-sm text-muted">Заметка будет удалена без возможности восстановления.</p>
         <input type="hidden" name="id" value={note.id} />
         <div className="mt-3">
-          <ConfirmDeleteButton message="Удалить заметку? Действие необратимо.">
+          <ConfirmDeleteButton kind="note" objectName={note.title}>
             Удалить заметку
           </ConfirmDeleteButton>
         </div>

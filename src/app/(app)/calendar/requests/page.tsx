@@ -1,3 +1,4 @@
+import {Receipt} from "@/components/calendar/receipt";
 import {timedRead} from "@/lib/performance";
 import {Pagination} from "@/components/pagination";
 import {PAGE_SIZE,pageNumber} from "@/lib/pagination";
@@ -16,17 +17,16 @@ import {
   requestVisibilityFilter,
   textExcerpt,
   unreadRequestFilter,
-  requestCounts,
 } from "@/lib/calendar";
 import { RequestStatusBadge, RequestVisibilityBadge } from "@/components/calendar/request-badge";
 
 export const metadata: Metadata = { title: "Запросы" };
 
 const VIEWS = [
-  { key: "inbox", label: "Мне" },
-  { key: "mine", label: "Мои" },
-  { key: "all", label: "Все" },
-  { key: "unread", label: "Новые" },
+  { key: "inbox", label: "Входящие" },
+  { key: "mine", label: "Отправленные" },
+  { key: "all", label: "Общие" },
+  { key: "unread", label: "Непрочитанные" },
 ] as const;
 
 type View = (typeof VIEWS)[number]["key"];
@@ -38,7 +38,7 @@ function isView(value: string | undefined): value is View {
 export default async function RequestsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string;page?:string }>;
+  searchParams: Promise<{ view?: string;page?:string;saved?:string }>;
 }) {
   const session = await requireSession();
 
@@ -56,16 +56,17 @@ export default async function RequestsPage({
   const campaignCondition = eq(requests.campaignId, session.campaign.id);
 
   const countsPromise=db.select({
-    inbox:sql<number>`count(*) filter(where ${requests.assignedTo}=${viewer.userId} and ${requests.status}='PENDING')::int`,
+    inbox:sql<number>`count(*) filter(where ${requests.assignedTo}=${viewer.userId})::int`,
     mine:sql<number>`count(*) filter(where ${requests.createdBy}=${viewer.userId})::int`,
-    all:sql<number>`count(*)::int`,
+    all:sql<number>`count(*) filter(where ${requests.isPublic})::int`,
     unread:sql<number>`count(*) filter(where ${unreadRequestFilter(viewer.userId)})::int`
   }).from(requests).where(and(campaignCondition,visibility));
 
   const conditions = [campaignCondition, visibility];
 
+  if(view==="all") conditions.push(eq(requests.isPublic,true));
   if (view === "inbox") {
-    conditions.push(eq(requests.assignedTo, session.user.id), eq(requests.status, "PENDING"));
+    conditions.push(eq(requests.assignedTo, session.user.id));
   } else if(view==="unread"){
     conditions.push(unreadRequestFilter(session.user.id));
   } else if (view === "mine") {
@@ -85,6 +86,7 @@ export default async function RequestsPage({
       title: requests.title,
       body:sql<string>`left(trim(regexp_replace(${requests.body},'[[:space:]]+',' ','g')),181)`,
       answer:sql<string>`left(trim(regexp_replace(${requests.answer},'[[:space:]]+',' ','g')),121)`,
+      reopened: requests.reopened,
       status: requests.status,
       isPublic: requests.isPublic,
       createdAt: requests.createdAt,
@@ -98,7 +100,7 @@ export default async function RequestsPage({
     .innerJoin(assignee, eq(assignee.id, requests.assignedTo))
     .innerJoin(meetings, eq(meetings.id, requests.meetingId))
     .where(and(...conditions))
-    .orderBy(desc(requests.createdAt),desc(requests.id)).limit(PAGE_SIZE+1).offset((page-1)*PAGE_SIZE));
+    .orderBy(desc(requests.updatedAt),desc(requests.id)).limit(PAGE_SIZE+1).offset((page-1)*PAGE_SIZE));
   const [[countRow],results]=await Promise.all([countsPromise,rowsPromise]);
   const counts:Record<View,number>=countRow??{inbox:0,mine:0,all:0,unread:0};
   const hasNext=results.length>PAGE_SIZE,rows=results.slice(0,PAGE_SIZE);
@@ -126,7 +128,7 @@ export default async function RequestsPage({
         </Link>
       </div>
 
-      <div className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-panel p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-panel p-1 md:grid-cols-4">
         {VIEWS.map((entry) => {
           const active = entry.key === view;
 
@@ -135,7 +137,7 @@ export default async function RequestsPage({
               key={entry.key}
               href={`/calendar/requests?view=${entry.key}`}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition ${
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-1 py-3 text-xs sm:text-sm transition ${
                 active
                   ? "bg-accent-soft font-medium text-accent"
                   : "text-muted hover:bg-panel-2 hover:text-ink"
@@ -160,12 +162,13 @@ export default async function RequestsPage({
         <FolioMark kind="moon" className="size-5 text-accent" />
         Переписка участников
       </h2>
+      <Receipt id={params.saved} filtered={view==="unread"}/>
       {rows.length === 0 ? (
         <div className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-8 text-center">
           <Inbox className="mx-auto size-8 text-muted" />
           <p className="mt-3 text-sm text-muted">
             {view==="unread" ? "Непросмотренных запросов нет." : view === "inbox"
-              ? "Активных запросов, назначенных вам, нет."
+              ? "Входящих запросов нет."
               : view === "mine"
                 ? "Вы пока не создавали запросов."
                 : "Доступных запросов пока нет."}
@@ -185,17 +188,17 @@ export default async function RequestsPage({
             const answer = textExcerpt(request.answer, 120);
 
             return (
-              <article key={request.id} className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
+              <article id={"request-"+request.id} key={request.id} className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Link
-                    prefetch={false} href={`/calendar/requests/${request.id}`}
+                    prefetch={false} href={`/calendar/requests/${request.id}?from=${view}&page=${page}`}
                     className="min-w-0 flex-1 break-words font-serif text-xl font-semibold transition hover:text-accent"
                   >
                     {request.title}
                   </Link>
                   <div className="flex flex-wrap gap-1.5">
                     {unread&&<span className="rounded-full bg-accent px-2 py-1 text-[11px] text-action-ink">Новое</span>}
-                    <RequestStatusBadge status={request.status} />
+                    <RequestStatusBadge answered={!!request.answer} reopened={request.reopened} status={request.status} />
                     <RequestVisibilityBadge isPublic={request.isPublic} />
                   </div>
                 </div>

@@ -1,9 +1,9 @@
 "use client";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import {ActionProgress} from "@/components/navigation-progress";
 
 
 import { useActionState, useState, type ChangeEvent, type ReactNode } from "react";
-import Link from "@/components/navigation-progress";
 import { Camera, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { createCharacterAction, updateCharacterAction, type CharacterActionState } from "@/lib/actions/characters";
 import type { CharacterInput } from "@/lib/character-input";
@@ -39,13 +39,13 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5">
-      <div className="mb-4">
-        <h2 className="folio-section-title font-serif text-xl font-semibold tracking-wide text-ink">{title}</h2>
+    <details className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5" open={["Имя и образ","Ресурсы героя"].includes(title)}>
+      <summary className="mb-2 cursor-pointer">
+        <span className="folio-section-title font-serif text-xl font-semibold tracking-wide text-ink">{title}</span>
         {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
-      </div>
+      </summary>
       <div className="space-y-4">{children}</div>
-    </section>
+    </details>
   );
 }
 
@@ -82,7 +82,7 @@ function NumberField({
   return (
     <Field label={label}>
       <input
-        type="number"
+        type="number" inputMode="numeric" onFocus={e=>e.target.select()}
         min={min}
         max={max}
         value={value}
@@ -135,7 +135,7 @@ function TextArea({
 }) {
   return (
     <Field label={label}>
-      <textarea
+      <textarea maxLength={20000}
         value={value}
         rows={rows}
         placeholder={placeholder}
@@ -151,14 +151,19 @@ export function CharacterForm({
   mode,
   characterId,
   revision,
-  canChooseKind,
+  canChooseKind, draftStep=0, start=1, saved=false,
 }: {
   initial: CharacterInput;
   mode: "create" | "edit";
   characterId?: string;
   revision?: number;
-  canChooseKind: boolean;
+  canChooseKind: boolean; draftStep?:number; start?:number; saved?:boolean;
 }) {
+  const draft=mode==="create"||draftStep>0;
+  const [step,setStep]=useState(draftStep||start);
+  const [conditions,setConditions]=useState(initial.conditions.join(", "));
+  const [dirty,setDirty]=useState(false);
+  const [loading,setLoading]=useState(false);
   const [value, setValue] = useState<CharacterInput>(initial);
   const [portraitError, setPortraitError] = useState<string | null>(null);
   const [state, formAction, pending] = useActionState<CharacterActionState, FormData>(
@@ -167,6 +172,7 @@ export function CharacterForm({
   );
 
   function update<K extends keyof CharacterInput>(key: K, next: CharacterInput[K]) {
+    setDirty(true);
     setValue((previous) => ({ ...previous, [key]: next }));
   }
 
@@ -189,12 +195,13 @@ export function CharacterForm({
     }
 
     try {
+      setLoading(true);
       const dataUrl = await imageFileToDataUrl(file);
       update("portraitUrl", dataUrl);
       setPortraitError(null);
     } catch (error) {
       setPortraitError(error instanceof Error ? error.message : "Не удалось обработать изображение.");
-    }
+    } finally {setLoading(false)}
   }
 
   function updateAttack(index: number, patch: Partial<Attack>) {
@@ -211,19 +218,25 @@ export function CharacterForm({
     );
   }
 
+
+  const pages=["Имя и образ","Ресурсы героя","Игровой лист","Просмотр и доступ"];
+  const preview=[value.race,value.charClass,value.level+" ур."].filter(Boolean).join(" · ");
   return (
-    <form action={formAction} noValidate className="space-y-4"><ActionProgress/>
+    <form onKeyDown={event=>{if(event.key==="Enter"&&event.target instanceof HTMLInputElement)event.preventDefault()}} action={formAction} className="space-y-4 editor24" onChange={()=>setDirty(true)}>
+      <ActionProgress/>
+      <fieldset disabled={pending||loading} className="space-y-4 min-w-0">
+      <div className={draft?"flex":"editor-tabs24"}>
+        {draft?<div className="flex flex-1 gap-2" aria-label="Этапы создания">
+          {pages.map((title,i)=><span key={title} className={"grow h-1 rounded "+(i<step?"bg-[#204838]":"bg-[#afa180]")}/>)}
+        </div>:pages.map((title,i)=><button type="button" className="btn24" key={title} aria-current={step===i+1?"step":undefined}
+          onClick={()=>{setStep(i+1);window.scrollTo(0,0)}}>{title}</button>)}
+      </div>
+      <p role="status">{pending?"Сохраняем…":loading?"Готовим портрет…":dirty?"Есть изменения":draft?"Шаг "+step+" из 4"+(saved?" · Черновик сохранён":""):"Личный лист"}</p>
       <input type="hidden" name="payload" value={JSON.stringify({...value,portraitUrl:mode==="edit"&&value.portraitUrl===initial.portraitUrl?"":value.portraitUrl,preservePortrait:mode==="edit"&&value.portraitUrl===initial.portraitUrl})} />
       {characterId ? <><input type="hidden" name="id" value={characterId} /><input type="hidden" name="revision" value={revision}/></> : null}
 
-      {state.error ? (
-        <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger-ink">
-          {state.error}
-        </p>
-      ) : null}
-
-      <Section title="Основное" hint="Имя, внешность и биография видны всем участникам кампании.">
-        <div className="flex flex-col gap-4 sm:flex-row">
+      {step===1&&<Section title="Имя и образ" hint="Для начала достаточно имени. Доступ для группы можно настроить в разделе «Просмотр и доступ».">
+        <div className="flex gap-4 items-center flex-wrap">
           <div className="flex flex-col items-start gap-2">
             <label
               title={value.portraitUrl ? "Сменить портрет" : "Загрузить портрет"}
@@ -243,19 +256,19 @@ export function CharacterForm({
               <input type="file" accept="image/*" onChange={handlePortrait} className="hidden" />
             </label>
             {value.portraitUrl ? (
-              <button
-                type="button"
-                onClick={() => update("portraitUrl", "")}
+              <ConfirmDeleteButton
+                kind="portrait" objectName={value.name}
+                onConfirm={() => update("portraitUrl", "")}
                 className="flex items-center gap-1.5 text-xs text-muted transition hover:text-danger-ink"
               >
                 <X className="size-3.5" />
                 Убрать
-              </button>
+              </ConfirmDeleteButton>
             ) : null}
             {portraitError ? <p className="text-xs text-danger-ink">{portraitError}</p> : null}
           </div>
 
-          <div className="flex-1">
+          <div className="flex-1 min-w-32">
             <TextField label="Имя персонажа" value={value.name} onChange={(next) => update("name", next)} maxLength={80} />
           </div>
         </div>
@@ -266,7 +279,7 @@ export function CharacterForm({
               <button
                 key={kind}
                 type="button"
-                onClick={() => setValue(prev=>({...prev,kind,isHidden:kind==="NPC"}))}
+                onClick={() => setValue(prev=>({...prev,kind,isHidden:true}))}
                 className={`rounded-xl border px-4 py-2 text-sm transition ${
                   value.kind === kind
                     ? "border-accent/60 bg-accent-soft text-accent"
@@ -279,51 +292,81 @@ export function CharacterForm({
           </div>
         ) : (
           <p className="text-sm text-muted">
-            Тип: <span className="text-ink">{value.kind === "NPC" ? "NPC" : "Личный персонаж"}</span>
+            Тип · <span className="text-ink">{value.kind === "NPC" ? "NPC" : "Личный персонаж"}</span>
           </p>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <TextField label="Возраст" value={value.age} onChange={(next) => update("age", next)} maxLength={40} />
+        <div className="grid gap-3 sm:grid-cols-3">
           <TextField label="Раса" value={value.race} onChange={(next) => update("race", next)} maxLength={60} />
           <TextField label="Класс" value={value.charClass} onChange={(next) => update("charClass", next)} maxLength={60} />
-          <TextField label="Подкласс" value={value.subclass} onChange={(next) => update("subclass", next)} maxLength={60} />
           <NumberField label="Уровень" value={value.level} onChange={(next) => update("level", next)} min={1} max={20} />
+        </div>
+        <details className="space-y-3">
+          <summary className="cursor-pointer">Подробности и личная биография</summary>
+          <div className="grid gap-3 sm:grid-cols-2">
+          <TextField label="Возраст" value={value.age} onChange={(next) => update("age", next)} maxLength={40} />
+          <TextField label="Подкласс" value={value.subclass} onChange={(next) => update("subclass", next)} maxLength={60} />
           <TextField label="Предыстория" value={value.background} onChange={(next) => update("background", next)} maxLength={80} />
           <TextField label="Мировоззрение" value={value.alignment} onChange={(next) => update("alignment", next)} maxLength={60} />
           <NumberField label="Опыт" value={value.experience} onChange={(next) => update("experience", next)} min={0} max={999999} />
-        </div>
-
-        <TextArea label="Биография" value={value.bio} onChange={(next) => update("bio", next)} rows={4} />
+          </div>
+        <TextArea label="Личная биография" value={value.bio} onChange={(next) => update("bio", next)} rows={4} />
         <TextArea label="Внешность" value={value.appearance} onChange={(next) => update("appearance", next)} rows={3} />
         <TextArea label="Предыстория и личные качества" value={value.backstory} onChange={(next) => update("backstory", next)} rows={4} />
+        </details>
+      </Section>}
+      {step===2&&<Section title="Ресурсы героя" hint="Можно оставить нули и вернуться позже.">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <NumberField label="Хиты: максимум" value={value.hpMax} onChange={(next) => update("hpMax", next)} max={9999} />
+          <NumberField label="Хиты: текущие" value={value.hpCurrent} onChange={(next) => update("hpCurrent", next)} max={9999} />
+        </div>
+        <label className="flex gap-2 items-center"><input type="checkbox" checked={value.usesMagic} onChange={e=>update("usesMagic",e.target.checked)}/>Герой использует магию</label>
+        {value.usesMagic&&<div className="grid gap-3 sm:grid-cols-2">
+          <NumberField label="Мана · максимум" value={value.manaMax} onChange={v=>update("manaMax",v)} max={9999}/>
+          <NumberField label="Мана · сейчас" value={value.mana} onChange={v=>update("mana",v)} max={9999}/>
+        </div>}
+      </Section>}
+      {step===3&&<>
+      <Section title="Бой" hint="Только для владельца">
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <NumberField label="Временные хиты" value={value.hpTemp} onChange={(next) => update("hpTemp", next)} max={9999} />
+          <TextField label="Кости хитов" value={value.hitDice} onChange={(next) => update("hitDice", next)} placeholder="9к8" maxLength={20} />
+          <NumberField label="Класс доспехов" value={value.ac} onChange={(next) => update("ac", next)} max={99} />
+          <NumberField label="Скорость, фт." value={value.speed} onChange={(next) => update("speed", next)} max={999} />
+          <NumberField label="Тёмное зрение, фт." value={value.darkvision} onChange={(next) => update("darkvision", next)} max={999} />
+          <NumberField label="Истощение" value={value.exhaustion} onChange={(next) => update("exhaustion", next)} min={0} max={6} />
+        </div>
 
-        <label className="flex items-start gap-3 rounded-xl border border-line bg-panel-2 p-3">
+        <TextField
+          label="Состояния (через запятую)"
+          value={conditions}
+          onChange={next=>{setConditions(next);update("conditions",next.split(",").map(x=>x.trim()).filter(Boolean))}}
+          placeholder="Отравлен, Испуган"
+        />
+
+        <label className="flex items-center gap-3 rounded-xl border border-line bg-panel-2 p-3 text-sm">
           <input
             type="checkbox"
-            checked={value.isHidden}
-            onChange={(event) => update("isHidden", event.target.checked)}
-            className="mt-0.5 size-4 accent-[#e0a84e]"
+            checked={value.inspiration}
+            onChange={(event) => update("inspiration", event.target.checked)}
+            className="size-4 accent-[#e0a84e]"
           />
-          <span className="text-sm">
-            {value.kind === "NPC" ? "Скрыть NPC от игроков" : "Скрыть персонажа"}
-            <span className="mt-0.5 block text-xs text-muted">
-              {value.kind === "NPC"
-                ? "Игроки не увидят NPC, пока вы его не откроете. Удобно для ещё не введённых в игру."
-                : "Лист не увидят даже мастер и другие игроки."}
-            </span>
-          </span>
+          Героическое вдохновение
         </label>
+
+        <div className="grid gap-2 text-sm text-muted sm:grid-cols-3">
+          <p>Бонус мастерства <span className="text-ink">{formatModifier(prof)}</span></p>
+          <p>Инициатива: <span className="text-ink">{formatModifier(abilityModifier(value.abilities.dex))}</span></p>
+          <p>
+            Пассивное восприятие:{" "}
+            <span className="text-ink">
+              {10 + abilityModifier(value.abilities.wis) + (value.skillProfs.perception ?? 0) * prof}
+            </span>
+          </p>
+        </div>
       </Section>
 
-      <Section
-        title="Характеристики и навыки"
-        hint={
-          isNpc
-            ? "Игроки увидят статблок NPC. Бонус навыка считается от характеристики и владения."
-            : "Видно только тебе. Бонус навыка считается от характеристики и владения."
-        }
-      >
+      <Section title="Характеристики и навыки" hint="Бонус навыка зависит от характеристики и владения.">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {ABILITIES.map((ability) => {
             const score = value.abilities[ability.key];
@@ -424,60 +467,11 @@ export function CharacterForm({
         </div>
 
         <p className="text-xs text-muted">
-          Бонус навыка = модификатор характеристики + бонус владения. Экспертиза удваивает бонус владения.
+          Бонус навыка = модификатор характеристики + бонус мастерства. Экспертиза удваивает бонус мастерства.
         </p>
       </Section>
 
-      <Section title="Бой" hint={isNpc ? "Игроки увидят эти значения в статблоке NPC." : "Видно только тебе."}>
-        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          <NumberField label="Хиты: максимум" value={value.hpMax} onChange={(next) => update("hpMax", next)} max={9999} />
-          <NumberField label="Хиты: текущие" value={value.hpCurrent} onChange={(next) => update("hpCurrent", next)} max={9999} />
-          <NumberField label="Временные хиты" value={value.hpTemp} onChange={(next) => update("hpTemp", next)} max={9999} />
-          <TextField label="Кости хитов" value={value.hitDice} onChange={(next) => update("hitDice", next)} placeholder="9к8" maxLength={20} />
-          <NumberField label="Класс доспеха" value={value.ac} onChange={(next) => update("ac", next)} max={99} />
-          <NumberField label="Скорость, фт." value={value.speed} onChange={(next) => update("speed", next)} max={999} />
-          <NumberField label="Тёмное зрение, фт." value={value.darkvision} onChange={(next) => update("darkvision", next)} max={999} />
-          <NumberField label="Истощение" value={value.exhaustion} onChange={(next) => update("exhaustion", next)} min={0} max={6} />
-        </div>
-
-        <TextField
-          label="Состояния (через запятую)"
-          value={value.conditions.join(", ")}
-          onChange={(next) =>
-            update(
-              "conditions",
-              next
-                .split(",")
-                .map((entry) => entry.trim())
-                .filter(Boolean),
-            )
-          }
-          placeholder="Отравлен, Испуган"
-        />
-
-        <label className="flex items-center gap-3 rounded-xl border border-line bg-panel-2 p-3 text-sm">
-          <input
-            type="checkbox"
-            checked={value.inspiration}
-            onChange={(event) => update("inspiration", event.target.checked)}
-            className="size-4 accent-[#e0a84e]"
-          />
-          Героическое вдохновение
-        </label>
-
-        <div className="grid gap-2 text-sm text-muted sm:grid-cols-3">
-          <p>Бонус владения: <span className="text-ink">{formatModifier(prof)}</span></p>
-          <p>Инициатива: <span className="text-ink">{formatModifier(abilityModifier(value.abilities.dex))}</span></p>
-          <p>
-            Пассивное восприятие:{" "}
-            <span className="text-ink">
-              {10 + abilityModifier(value.abilities.wis) + (value.skillProfs.perception ?? 0) * prof}
-            </span>
-          </p>
-        </div>
-      </Section>
-
-      <Section title="Атаки" hint="Видно всем участникам кампании.">
+      <Section title="Атаки" hint="Видно только тебе.">
         {value.attacks.length === 0 ? (
           <p className="text-sm text-muted">Пока нет атак.</p>
         ) : (
@@ -488,14 +482,14 @@ export function CharacterForm({
                 <TextField label="Бонус" value={attack.bonus} onChange={(next) => updateAttack(index, { bonus: next })} placeholder="+7" maxLength={20} />
                 <TextField label="Урон" value={attack.damage} onChange={(next) => updateAttack(index, { damage: next })} placeholder="1к8+4" maxLength={80} />
                 <TextField label="Заметки" value={attack.notes} onChange={(next) => updateAttack(index, { notes: next })} maxLength={300} />
-                <button
-                  type="button"
-                  onClick={() => update("attacks", value.attacks.filter((_, position) => position !== index))}
+                <ConfirmDeleteButton
+                  kind="attack" objectName={attack.name}
+                  onConfirm={() => update("attacks", value.attacks.filter((_, position) => position !== index))}
                   className="mt-5 flex h-9 w-9 items-center justify-center rounded-lg border border-line text-muted transition hover:text-danger-ink"
-                  aria-label="Удалить атаку"
+                  ariaLabel="Удалить атаку"
                 >
                   <Trash2 className="size-4" />
-                </button>
+                </ConfirmDeleteButton>
               </div>
             ))}
           </div>
@@ -510,7 +504,7 @@ export function CharacterForm({
         </button>
       </Section>
 
-      <Section title="Заклинания" hint="Видно всем участникам кампании.">
+      {value.usesMagic&&<Section title="Заклинания" hint="Мана списывается вручную.">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Базовая характеристика">
             <select
@@ -534,30 +528,6 @@ export function CharacterForm({
           <p className="self-end text-sm text-muted">
             Бонус атаки: <span className="text-ink">{spellAttack === null ? "—" : formatModifier(spellAttack)}</span>
           </p>
-        </div>
-
-        <div>
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Ячейки заклинаний</p>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-9">
-            {SPELL_LEVELS.filter((level) => level > 0).map((level) => (
-              <label key={level} className="rounded-xl border border-line bg-panel-2 p-2 text-center">
-                <span className="block text-[10px] uppercase tracking-wide text-muted">{level} ур.</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={20}
-                  value={value.spellSlots[String(level)] ?? 0}
-                  onChange={(event) =>
-                    update("spellSlots", {
-                      ...value.spellSlots,
-                      [String(level)]: Number(event.target.value || 0),
-                    })
-                  }
-                  className="mt-1 w-full bg-transparent text-center text-lg font-semibold outline-none"
-                />
-              </label>
-            ))}
-          </div>
         </div>
 
         {value.spells.length === 0 ? (
@@ -597,14 +567,14 @@ export function CharacterForm({
                       </select>
                     </Field>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => update("spells", value.spells.filter((_, position) => position !== index))}
+                  <ConfirmDeleteButton
+                    kind="spell" objectName={spell.name}
+                    onConfirm={() => update("spells", value.spells.filter((_, position) => position !== index))}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition hover:text-danger-ink"
-                    aria-label="Удалить заклинание"
+                    ariaLabel="Удалить заклинание"
                   >
                     <Trash2 className="size-4" />
-                  </button>
+                  </ConfirmDeleteButton>
                 </div>
 
                 <div className="grid gap-2 sm:grid-cols-4">
@@ -643,13 +613,13 @@ export function CharacterForm({
           Добавить заклинание
         </button>
       </Section>
-
-      <Section title="Умения и черты" hint="Видно всем участникам кампании.">
+}
+      <Section title="Умения и черты" hint="Видно только тебе.">
         <TextArea label="Умения и способности" value={value.features} onChange={(next) => update("features", next)} rows={5} />
         <TextArea label="Черты" value={value.traits} onChange={(next) => update("traits", next)} rows={4} />
       </Section>
 
-      <Section title="Снаряжение" hint={isNpc ? "Игроки увидят снаряжение и монеты NPC." : "Видно только тебе."}>
+      <Section title="Снаряжение" hint={isNpc ? "Личное снаряжение NPC." : "Видно только тебе."}>
         <TextArea label="Инвентарь" value={value.equipment} onChange={(next) => update("equipment", next)} rows={4} />
         <div className="grid grid-cols-5 gap-2">
           {COINS.map((coin) => (
@@ -675,21 +645,49 @@ export function CharacterForm({
         <TextArea label="Личные заметки" value={value.notes} onChange={(next) => update("notes", next)} rows={6} />
       </Section>
 
-      <div className="sticky bottom-16 z-10 flex items-center gap-3 rounded-2xl border border-line bg-surface/95 p-3 backdrop-blur lg:bottom-0">
-        <button
-          type="submit"
-          disabled={pending}
-          className="flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-action-ink transition hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {pending ? "Сохраняем…" : mode === "edit" ? "Сохранить изменения" : "Создать персонажа"}
-        </button>
-        <Link
-          href={characterId ? `/characters/${characterId}` : "/characters"}
-          className="rounded-xl border border-line bg-panel-2 px-4 py-2.5 text-sm text-ink transition hover:border-accent/40"
-        >
-          Отмена
-        </Link>
+      </>}
+      {step===4&&<section className="folio-frame rounded-2xl border border-line bg-panel p-4 sm:p-5 space-y-4">
+        <h2 className="folio-section-title font-serif text-xl font-semibold tracking-wide text-ink">Просмотр и доступ</h2>
+        <div className="space-y-2">
+          <label className="share24">
+            <input type="checkbox" checked={!value.isHidden} aria-describedby="share-description"
+              onChange={e=>update("isHidden",!e.target.checked)}/>
+            Показывать персонажа игрокам кампании
+          </label>
+          <p id="share-description" className="text-sm">
+            Если открыть доступ, другие игроки увидят во вкладке «Персонажи» карточку с этой страницы.
+            Портрет, раса, класс и уровень будут видны группе. Игровой лист, личная биография и заметки останутся доступны только вам.
+          </p>
+        </div>
+        <div className="access-grid24">
+          <div className="space-y-4 min-w-0">
+            <div className="space-y-1">
+              <TextField label="Псевдоним для группы" value={value.publicName} onChange={v=>update("publicName",v)} maxLength={80}/>
+              <p className="text-sm text-muted">Если оставить поле пустым, игроки увидят имя персонажа.</p>
+            </div>
+            <TextArea label={isNpc?"Что знает группа":"Биография для группы"} value={value.publicBio} onChange={v=>update("publicBio",v)}/>
+          </div>
+          <div className="preview24">
+            <p className="text-sm mb-3 font-medium">{value.isHidden?"Предпросмотр · только для вас":"Так персонажа увидит группа"}</p>
+            {value.portraitUrl&&<img src={value.portraitUrl} alt="Портрет"/>}
+            <h3>{value.publicName.trim()||value.name}</h3>
+            <p>{preview}</p>
+            {value.publicBio.trim()&&<p className="mt-3 whitespace-pre-wrap text-left">{value.publicBio.trim()}</p>}
+          </div>
+        </div>
+      </section>}
+      {step===2&&(value.hpCurrent>value.hpMax||value.mana>value.manaMax)&&<div className="err24">Текущее значение не может превышать максимум.</div>}
+      {state.error && <div role="alert" className="err24">{state.error} {state.conflict&&<button type="button" onClick={()=>window.location.reload()}>Обновить лист</button>}</div>}
+      <div className="flex flex-wrap gap-3">
+        {draft ? <>
+          {step>1&&<button className="btn24" name="step" value={step-1}>Назад</button>}
+          <button className="btn24 primary24" name="step" value={step===4?0:step+1}>{step===4?"Завершить создание":"Далее"}</button>
+          <button name="exit" value="1" className="btn24">Сохранить черновик</button>
+          <input type="hidden" name="fallbackStep" value={step}/>
+        </>:<button className="btn24 primary24">Сохранить изменения</button>}
+        {pending&&<span role="status">Сохраняем…</span>}
       </div>
+      </fieldset>
     </form>
   );
 }
