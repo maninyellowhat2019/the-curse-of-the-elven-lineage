@@ -94,6 +94,7 @@ export type Attack = {
 };
 
 export type Spell = {
+  manaCost?: number | null;
   name: string;
   level: number;
   school: string;

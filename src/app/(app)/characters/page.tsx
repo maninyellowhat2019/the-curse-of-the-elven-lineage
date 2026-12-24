@@ -46,7 +46,7 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{q?:s
         <div className="seal24"><Mark size={18}/></div>
         <h2>{row.name}</h2><small>{[row.race,row.charClass,row.level&&row.level+" ур."].filter(Boolean).join(" · ")}</small>
         <p className="line-clamp-3">{row.publicBio}</p>
-        <footer><span>{row.owner}</span>Открыть →</footer>
+        <footer><span>{row.owner}</span>{row.shareSheet?"Игровой лист":"Профиль"} →</footer>
       </Link>
     })}</div>
     <Pagination path="/characters" filters={{tab,q}} page={page} hasNext={rows.length>PAGE_SIZE}/>

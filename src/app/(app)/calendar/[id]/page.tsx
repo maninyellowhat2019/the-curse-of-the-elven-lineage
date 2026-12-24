@@ -193,12 +193,12 @@ export default async function MeetingPage({
             {related.map((request) => (
               <div
                 id={"request-"+request.id} key={request.id}
-                className="rounded-xl border border-line bg-panel-2 px-3 py-2.5"
+                className="click25 rounded-xl border border-line bg-panel-2 px-3 py-2.5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Link
                     href={`/calendar/requests/${request.id}?from=meeting`}
-                    className="min-w-0 flex-1 break-words text-sm font-medium transition hover:text-accent"
+                    prefetch={false} className="open25 min-w-0 flex-1 break-words text-sm font-medium transition hover:text-accent"
                   >
                     {request.title}
                   </Link>

@@ -1,3 +1,5 @@
+import {GroupSheet} from "@/components/character/character-sheet";
+import {pick,sharedKeys,magicKeys,forGroup} from "@/lib/sheet";
 import Link from "@/components/navigation-progress";
 import {and,eq,desc,asc,or} from "drizzle-orm";
 import {notFound} from "next/navigation";
@@ -15,11 +17,13 @@ export default async function Profile({params,searchParams}:{params:Promise<{id:
   const {campaign,user,role}=await requireSession(),{id}=await params;
   if(!campaign||!isWorldId(id))notFound();
   const db=getDb();
-  const [row]=await db.select({...cardColumns,preview:c.isHidden}).from(c).where(and(eq(c.id,id),eq(c.campaignId,campaign.id),or(published(),eq(c.ownerId,user.id))));
+  const [row]=await db.select({...cardColumns,preview:c.isHidden,shareSheet:c.shareSheet}).from(c).where(and(eq(c.id,id),eq(c.campaignId,campaign.id),or(published(),eq(c.ownerId,user.id))));
   if(!row)notFound();
-  const [articles,meetings]=await Promise.all([
+  const [articles,meetings,sheet]=await Promise.all([
     db.select({id:a.id,title:a.title}).from(w).innerJoin(a,eq(a.id,w.articleId)).where(and(eq(w.characterId,id),eq(a.campaignId,campaign.id),worldVisibilityFilter({role,userId:user.id}))).orderBy(asc(a.title)),
-    db.select({id:m.id,date:m.meetingDate}).from(l).innerJoin(m,eq(l.meetingId,m.id)).where(and(eq(l.characterId,id),eq(m.campaignId,campaign.id))).orderBy(desc(m.meetingDate))
+    db.select({id:m.id,date:m.meetingDate}).from(l).innerJoin(m,eq(l.meetingId,m.id)).where(and(eq(l.characterId,id),eq(m.campaignId,campaign.id))).orderBy(desc(m.meetingDate)),
+    row.shareSheet&&!row.preview?db.select({...pick(c,sharedKeys),...pick(c,magicKeys)}).from(c)
+      .where(and(eq(c.id,id),eq(c.campaignId,campaign.id),published(),eq(c.shareSheet,true))).then(([v])=>v):null
   ]);
   const {q,page}=await searchParams;
   const back=pageHref("/characters",{tab:row.kind.toLowerCase(),q:typeof q==="string"?q.slice(0,80):""},pageNumber(page));
@@ -36,5 +40,6 @@ export default async function Profile({params,searchParams}:{params:Promise<{id:
         {meetings.map(v=><Link className="row24" key={v.id} href={"/calendar/"+v.id}>Встреча · {formatMeetingDate(v.date)} →</Link>)}
       </div>
     </article>
+    {sheet&&<GroupSheet c={forGroup(sheet)}/>}
   </div>
 }

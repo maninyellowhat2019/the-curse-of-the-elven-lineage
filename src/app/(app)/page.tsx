@@ -9,7 +9,7 @@ import {Receipt} from "@/components/calendar/receipt";
 
 export const metadata={title:"Моя игра"};
 export default async function Dashboard({searchParams}:{searchParams:Promise<{saved?:string}>}){
-  const {campaignId,roster,meetings:[last],inbox,favorites,recent}=await readDashboard();
+  const {campaignId,roster,meetings:[last],replies,inbox,favorites,recent}=await readDashboard();
   if(!campaignId)return <p>Кампания не найдена.</p>;
   const pc=roster[0];
   return <div className="space-y-4">
@@ -27,9 +27,17 @@ export default async function Dashboard({searchParams}:{searchParams:Promise<{sa
         </section>}
       <section id="inbox" className="paper24 pad24 inbox24">
         <div className="heading24"><h2><Mail/>Запросы</h2><Link href="/calendar/requests">Все →</Link></div>
-        {inbox.map(v=><Link className="row24" key={v.id} href={`/calendar/requests/${v.id}?from=home`}>
+        {!!replies.length&&<div className="newAnswers25">
+          <h3>Новые ответы и изменения</h3>
+          {replies.slice(0,3).map(v=><Link prefetch={false} key={v.id} className="row24" href={`/calendar/requests/${v.id}?from=home`}>
+            <div><small>{v.author} · {v.reopened?"Снова в работе":v.status==="DONE"?"Решено":"Ответ"}</small>
+            <p><strong>{v.title}</strong></p>{v.answer&&<p className="reply25">{v.answer}</p>}</div></Link>)}
+        </div>}
+        {!!inbox.length&&<h3>Ждут моего ответа</h3>}
+        {inbox.map(v=><Link prefetch={false} className="row24" key={v.id} href={`/calendar/requests/${v.id}?from=home`}>
           <div><small>{v.reopened?"Снова в работе":"Ждёт ответа"}</small><p>{v.title}</p></div><b>Ответить</b></Link>)}
-        {!inbox.length&&<p>Нет вопросов без ответа.</p>}
+        {!inbox.length&&!replies.length&&<p>Нет вопросов без ответа.</p>}
+        <Link className="touch24" href="/calendar/requests?view=unread">Все непрочитанные →</Link>
         <Link className="touch24" href="/calendar/requests/new">＋ Новый запрос</Link>
       </section>
       <section className="paper24 last24">

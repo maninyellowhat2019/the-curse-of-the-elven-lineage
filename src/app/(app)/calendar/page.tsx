@@ -155,14 +155,14 @@ export default async function CalendarPage({searchParams}:{searchParams:Promise<
             const excerpt = textExcerpt(meeting.summary);
 
             return (
-              <article key={meeting.id} className="folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
+              <article key={meeting.id} className="click25 folio-frame folio-paper-shadow rounded-2xl border border-line bg-panel p-4 sm:p-5">
                 <div className="flex items-start gap-3">
                   <MeetingDateStamp value={meeting.meetingDate} />
 
                   <div className="min-w-0 flex-1">
                     <Link
                       href={`/calendar/${meeting.id}`}
-                      className="block break-words font-serif text-xl font-semibold leading-tight transition hover:text-accent sm:text-2xl"
+                      className="open25 block break-words font-serif text-xl font-semibold leading-tight transition hover:text-accent sm:text-2xl"
                     >
                       {formatMeetingDate(meeting.meetingDate)}
                     </Link>
