@@ -1,3 +1,5 @@
+import {titlePrefix, textPrefixes} from "./world-prefix";
+import {isWorldId} from "./world-meta";
 import { cardName } from "@/lib/card";
 import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -113,4 +115,33 @@ export async function loadWorldArticleLinks(campaignId: string, viewer: Viewer, 
     ${checkChildren ? sql`exists (select 1 from ${worldArticles} where ${eq(worldArticles.parentId, id)})` : sql`false`} as "hasChildren"
   `));
   return { hasChildren: row.hasChildren, relations: sortByTitle(decodeWorldRows<RelationOption>(row.relations)), tags: sortByName(decodeWorldRows<TagOption>(row.tags)), characters: sortByName(decodeWorldRows<CharacterOption>(row.characters)), items: sortByName(decodeWorldRows<ItemOption>(row.items)) };
+}
+
+// One scoped read even on a cold server. UNION stops cycles. Reapply visibility
+// at each step so a hidden parent also cuts off its ancestors.
+export async function articleContext(campaignId:string, viewer:Viewer, article:{
+  id:string; raceId:string|null; body:string; inlineLinks:Record<string,string>
+}) {
+  const scope = and(eq(worldArticles.campaignId,campaignId),worldVisibilityFilter(viewer));
+  const targets = Object.values(article.inlineLinks ?? {}).filter(isWorldId);
+  const prefixes = textPrefixes(article.body);
+  const [row] = await getDb().execute<{rows:string}>(sql`
+    with recursive lineage(id,parent_id) as (
+      select id,parent_id from ${worldArticles} where ${scope} and id=${article.id}
+      union
+      select ${worldArticles.id}, ${worldArticles.parentId} from ${worldArticles}
+        join lineage on lineage.parent_id=${worldArticles.id} where ${scope}
+    )
+    select ${jsonRows(sql`
+      select id,title,type,parent_id as "parentId",race_id as "raceId"
+      from ${worldArticles} where ${scope} and (
+        id in (select id from lineage) or parent_id=${article.id} or id=${article.raceId}::uuid
+        or id in (select jsonb_array_elements_text(${JSON.stringify(targets)}::jsonb)::uuid)
+        or ${titlePrefix(worldArticles.title)} = any (
+          array(select jsonb_array_elements_text(${JSON.stringify(prefixes)}::jsonb))::text[]
+        )
+      ) order by title
+    `)} as rows
+  `);
+  return visibleWorldHierarchy(decodeWorldRows<ArticleOption>(row.rows));
 }

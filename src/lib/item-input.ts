@@ -24,8 +24,8 @@ export type ItemInput = {
 
 export const MAX_ITEM_IMAGE_LENGTH = 900_000;
 
-const NAME_LIMIT = 80;
-const TEXT_LIMIT = 5_000;
+export const NAME_LIMIT = 80;
+export const TEXT_LIMIT = 5_000;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -68,6 +68,9 @@ export function parseItemInput(raw: unknown): ParseResult {
   }
 
   const source = raw as Record<string, unknown>;
+  if ((typeof source.name === "string" && source.name.length > NAME_LIMIT) ||
+      [source.description,source.properties].some(value => typeof value === "string" && value.length > TEXT_LIMIT))
+    return {ok:false,error:"Название или описание предмета превышает допустимую длину."};
   const name = asString(source.name, NAME_LIMIT).trim();
 
   if (!name) {

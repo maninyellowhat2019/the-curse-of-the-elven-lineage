@@ -6,7 +6,7 @@ import {ActionProgress} from "@/components/navigation-progress";
 import { useActionState, useState, type ChangeEvent, type ReactNode } from "react";
 import { Camera, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { createCharacterAction, updateCharacterAction, type CharacterActionState } from "@/lib/actions/characters";
-import type { CharacterInput } from "@/lib/character-input";
+import { MAX_ATTACKS, MAX_SPELLS, SPELL_DESCRIPTION_LIMIT, TEXT_LIMIT, type CharacterInput } from "@/lib/character-input";
 import { imageFileToDataUrl } from "@/lib/image";
 import {
   ABILITIES,
@@ -128,49 +128,49 @@ function TextArea({
   value,
   onChange,
   rows = 4,
+  maxLength = TEXT_LIMIT,
   placeholder,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   rows?: number;
+  maxLength?: number;
   placeholder?: string;
 }) {
   return (
     <Field label={label}>
-      <textarea maxLength={20000}
+      <textarea maxLength={maxLength}
         value={value}
         rows={rows}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         className={`${inputClass} resize-y leading-relaxed`}
       />
+      <small className="block text-right text-muted">{value.length} / {maxLength}</small>
     </Field>
   );
 }
 
 export function CharacterForm({
   initial,
-  mode,
   characterId,
   revision,
-  canChooseKind, draftStep=0, start=1, saved=false,
+  canChooseKind, draftStep=1, saved=false,
 }: {
   initial: CharacterInput;
-  mode: "create" | "edit";
   characterId?: string;
   revision?: number;
-  canChooseKind: boolean; draftStep?:number; start?:number; saved?:boolean;
+  canChooseKind: boolean; draftStep?:number; saved?:boolean;
 }) {
-  const draft=mode==="create"||draftStep>0;
-  const [step,setStep]=useState(draftStep||start);
+  const step = draftStep;
   const [conditions,setConditions]=useState(initial.conditions.join(", "));
   const [dirty,setDirty]=useState(false);
   const [loading,setLoading]=useState(false);
   const [value, setValue] = useState<CharacterInput>(initial);
   const [portraitError, setPortraitError] = useState<string | null>(null);
   const [state, formAction, pending] = useActionState<CharacterActionState, FormData>(
-    mode === "edit" ? updateCharacterAction : createCharacterAction,
+    characterId ? updateCharacterAction : createCharacterAction,
     {},
   );
 
@@ -228,14 +228,13 @@ export function CharacterForm({
     <form onKeyDown={event=>{if(event.key==="Enter"&&event.target instanceof HTMLInputElement)event.preventDefault()}} action={formAction} className="space-y-4 editor24" onChange={()=>setDirty(true)}>
       <ActionProgress/>
       <fieldset disabled={pending||loading} className="space-y-4 min-w-0">
-      <div className={draft?"flex":"editor-tabs24"}>
-        {draft?<div className="flex flex-1 gap-2" aria-label="Этапы создания">
+      <div className="flex">
+        <div className="flex flex-1 gap-2" aria-label="Этапы создания">
           {pages.map((title,i)=><span key={title} className={"grow h-1 rounded "+(i<step?"bg-[#204838]":"bg-[#afa180]")}/>)}
-        </div>:pages.map((title,i)=><button type="button" className="btn24" key={title} aria-current={step===i+1?"step":undefined}
-          onClick={()=>{setStep(i+1);window.scrollTo(0,0)}}>{title}</button>)}
+        </div>
       </div>
-      <p role="status">{pending?"Сохраняем…":loading?"Готовим портрет…":dirty?"Есть изменения":draft?"Шаг "+step+" из 4"+(saved?" · Черновик сохранён":""):"Личный лист"}</p>
-      <input type="hidden" name="payload" value={JSON.stringify({...value,portraitUrl:mode==="edit"&&value.portraitUrl===initial.portraitUrl?"":value.portraitUrl,preservePortrait:mode==="edit"&&value.portraitUrl===initial.portraitUrl})} />
+      <p role="status">{pending?"Сохраняем…":loading?"Готовим портрет…":dirty?"Есть изменения":"Шаг "+step+" из 4"+(saved?" · Черновик сохранён":"")}</p>
+      <input type="hidden" name="payload" value={JSON.stringify({...value,portraitUrl:!!characterId&&value.portraitUrl===initial.portraitUrl?"":value.portraitUrl,preservePortrait:!!characterId&&value.portraitUrl===initial.portraitUrl})} />
       {characterId ? <><input type="hidden" name="id" value={characterId} /><input type="hidden" name="revision" value={revision}/></> : null}
 
       {step===1&&<Section title="Имя и образ" hint="Для начала достаточно имени. Доступ для группы можно настроить в разделе «Просмотр и доступ».">
@@ -276,7 +275,7 @@ export function CharacterForm({
           </div>
         </div>
 
-        {canChooseKind && mode === "create" ? (
+        {canChooseKind && !characterId ? (
           <div className="flex flex-wrap gap-2">
             {(["PC", "NPC"] as const).map((kind) => (
               <button
@@ -475,6 +474,7 @@ export function CharacterForm({
       </Section>
 
       <Section title="Атаки">
+        {value.attacks.length >= MAX_ATTACKS && <p>Достигнут лимит в {MAX_ATTACKS} атак.</p>}
         {value.attacks.length === 0 ? (
           <p className="text-sm text-muted">Пока нет атак.</p>
         ) : (
@@ -499,6 +499,7 @@ export function CharacterForm({
         )}
         <button
           type="button"
+          disabled={value.attacks.length >= MAX_ATTACKS}
           onClick={() => update("attacks", [...value.attacks, { name: "", bonus: "", damage: "", notes: "" }])}
           className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink transition hover:border-accent/40"
         >
@@ -529,6 +530,7 @@ export function CharacterForm({
           <OptionalNumber label="Бонус атаки" min={-9999} value={value.spellAttackOverride} update={v=>update("spellAttackOverride",v)} placeholder={"Авто · "+(spellAttack===null?"—":formatModifier(spellAttack))}/>
         </div>
 
+        {value.spells.length >= MAX_SPELLS && <p>Достигнут лимит в {MAX_SPELLS} заклинаний.</p>}
         {value.spells.length === 0 ? (
           <p className="text-sm text-muted">Пока нет заклинаний.</p>
         ) : (
@@ -584,7 +586,7 @@ export function CharacterForm({
                   <TextField label="Длительность" value={spell.duration} onChange={(next) => updateSpell(index, { duration: next })} maxLength={60} />
                 </div>
 
-                <TextArea label="Описание" value={spell.description} onChange={(next) => updateSpell(index, { description: next })} rows={3} />
+                <TextArea label="Описание" maxLength={SPELL_DESCRIPTION_LIMIT} value={spell.description} onChange={(next) => updateSpell(index, { description: next })} rows={3} />
               </div>
             ))}
           </div>
@@ -592,6 +594,7 @@ export function CharacterForm({
 
         <button
           type="button"
+          disabled={value.spells.length >= MAX_SPELLS}
           onClick={() =>
             update("spells", [
               ...value.spells,
@@ -684,12 +687,10 @@ export function CharacterForm({
       {step===2&&(value.hpCurrent>value.hpMax||value.mana>value.manaMax)&&<div className="err24">Текущее значение не может превышать максимум.</div>}
       {state.error && <div role="alert" className="err24">{state.error} {state.conflict&&<button type="button" onClick={()=>window.location.reload()}>Обновить лист</button>}</div>}
       <div className="flex flex-wrap gap-3">
-        {draft ? <>
           {step>1&&<button className="btn24" name="step" value={step-1}>Назад</button>}
           <button className="btn24 primary24" name="step" value={step===4?0:step+1}>{step===4?"Завершить создание":"Далее"}</button>
           <button name="exit" value="1" className="btn24">Сохранить черновик</button>
           <input type="hidden" name="fallbackStep" value={step}/>
-        </>:<button className="btn24 primary24">Сохранить изменения</button>}
         {pending&&<span role="status">Сохраняем…</span>}
       </div>
       </fieldset>

@@ -44,12 +44,13 @@ export default async function EditNotePage({ params }: { params: Promise<{ id: s
         <h1 className="mt-2 break-words font-serif text-3xl font-semibold leading-tight sm:text-4xl">Редактирование: {note.title}</h1>
       </div>
 
-      <NoteForm initial={noteToInput(note)} mode="edit" noteId={note.id} />
+      <NoteForm initial={noteToInput(note)} mode="edit" noteId={note.id} revision={note.revision} />
 
       <form action={deleteNoteAction} className="folio-frame rounded-2xl border border-danger/40 bg-panel p-4 sm:p-5"><ActionProgress/>
         <p className="text-sm font-medium">Удалить заметку</p>
         <p className="mt-1 text-sm text-muted">Заметка будет удалена без возможности восстановления.</p>
         <input type="hidden" name="id" value={note.id} />
+              <input type="hidden" name="revision" value={note.revision} />
         <div className="mt-3">
           <ConfirmDeleteButton kind="note" objectName={note.title}>
             Удалить заметку

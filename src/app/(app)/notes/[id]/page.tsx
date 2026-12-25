@@ -6,15 +6,15 @@ import type { Metadata } from "next";
 import Link from "@/components/navigation-progress";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { getDb } from "@/db";
-import { createHash } from "node:crypto";
 import { FavoriteButton } from "@/components/note/favorite-button";
 import { NoteBody } from "@/components/note/note-body";
 import { notes, users, noteFavorites } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { canEditNote, formatNoteDateTime, visibleNotesFilter } from "@/lib/notes";
-import { deleteNoteAction, toggleNoteVisibilityAction } from "@/lib/actions/notes";
+import { NoteVisibility } from "@/components/note/visibility";
+import { deleteNoteAction } from "@/lib/actions/notes";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 
 export const metadata: Metadata = { title: "Заметка" };
@@ -36,6 +36,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
       title: notes.title,
       body: notes.body,
       isPublic: notes.isPublic,
+      revision: notes.revision,
       createdAt: notes.createdAt,
       updatedAt: notes.updatedAt,
       authorName: users.displayName,
@@ -63,16 +64,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
         <FavoriteButton id={row.id} favorite={!!row.favorite}/>
         {editable ? (
           <div className="flex flex-wrap gap-2">
-            <form action={toggleNoteVisibilityAction}><ActionProgress/>
-              <input type="hidden" name="id" value={row.id} />
-              <PendingButton
-                type="submit"
-                className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink transition hover:border-accent/40"
-              >
-                {row.isPublic ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                {row.isPublic ? "Сделать личной" : "Сделать публичной"}
-              </PendingButton>
-            </form>
+            <NoteVisibility id={row.id} title={row.title} isPublic={row.isPublic} revision={row.revision} />
 
             <Link
               href={`/notes/${row.id}/edit`}
@@ -84,6 +76,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
 
             <form action={deleteNoteAction}><ActionProgress/>
               <input type="hidden" name="id" value={row.id} />
+              <input type="hidden" name="revision" value={row.revision} />
               <ConfirmDeleteButton
                 kind="note" objectName={row.title}
                 className="inline-flex items-center gap-2 min-h-11 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink transition hover:bg-danger/20"
@@ -109,7 +102,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
 
         <JournalRule kind="quill" />
         {row.body.trim() ? (
-          <NoteBody body={row.body} id={row.id} editable={editable} version={createHash("sha256").update(row.body).digest("hex")}/>
+          <NoteBody body={row.body} id={row.id} editable={editable} version={String(row.revision)}/>
         ) : (
           <p className="text-sm text-muted">Текст пока не заполнен.</p>
         )}

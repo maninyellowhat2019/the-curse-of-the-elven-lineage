@@ -40,7 +40,7 @@ function escapeLike(value: string): string {
 export default async function ItemsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; kind?: string; rarity?: string; owner?:string; sort?:string; page?:string }>;
+  searchParams: Promise<{ q?: string; kind?: string; rarity?: string; owner?:string; sort?:string; conflict?:string; page?:string }>;
 }) {
   const session = await requireSession();
 
@@ -88,11 +88,12 @@ export default async function ItemsPage({
   if(owner==="mine") conditions.push(eq(characters.ownerId,session.user.id));
   else if(owner==="none") conditions.push(isNull(characters.id));
   else if(owner) conditions.push(eq(items.ownerCharacterId,owner));
-  const order = sort==="updated"?desc(items.updatedAt):sort==="price"?desc(sql`${items.priceAmount} * case ${items.priceCoin} when 'pp' then 1000 when 'gp' then 100 when 'ep' then 50 when 'sp' then 10 else 1 end`):sort==="rarity"?desc(sql`case ${items.rarity} when 'artifact' then 6 when 'legendary' then 5 when 'veryRare' then 4 when 'rare' then 3 when 'uncommon' then 2 when 'common' then 1 else 0 end`):asc(items.name);
+  const order = sort==="updated"?desc(items.updatedAt):sort==="price"?desc(sql`${items.priceAmount}::bigint * case ${items.priceCoin} when 'pp' then 1000 when 'gp' then 100 when 'ep' then 50 when 'sp' then 10 else 1 end`):sort==="rarity"?desc(sql`case ${items.rarity} when 'artifact' then 6 when 'legendary' then 5 when 'veryRare' then 4 when 'rare' then 3 when 'uncommon' then 2 when 'common' then 1 else 0 end`):asc(items.name);
   const rowsPromise=timedRead("items.list",getDb()
     .select({
       id: items.id,
       name: items.name,
+      revision: items.revision,
       kind: items.kind,
       rarity: items.rarity,
       hasPortrait: sql<boolean>`${items.portraitUrl} <> ''`,
@@ -117,6 +118,7 @@ export default async function ItemsPage({
 
   return (
     <div className="space-y-6">
+      {params.conflict && <p role="alert" className="err24">Запись изменилась. Удаление отменено. Проверьте актуальную версию.</p>}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <ChapterLabel href="/items" />
@@ -255,6 +257,7 @@ export default async function ItemsPage({
 
                     <form action={deleteItemAction}><ActionProgress/>
                       <input type="hidden" name="id" value={item.id} />
+              <input type="hidden" name="revision" value={item.revision} />
                       <ConfirmDeleteButton
                         kind="item" objectName={item.name}
                         title="Удалить предмет"

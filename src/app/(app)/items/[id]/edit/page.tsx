@@ -50,7 +50,7 @@ export default async function EditItemPage({ params }: { params: Promise<{ id: s
       <ItemForm
         initial={{...itemToInput({...item,portraitUrl:item.portraitUrl?mediaUrl("items",item.id,0,"full",item.updatedAt):""}),ownerCharacterId:item.ownerCharacterId&&!characterOptions.some(c=>c.id===item.ownerCharacterId)?"__KEEP__":item.ownerCharacterId??""}}
         mode="edit"
-        itemId={item.id}
+        itemId={item.id} revision={item.revision}
         characterOptions={characterOptions}
       />
 
@@ -58,6 +58,7 @@ export default async function EditItemPage({ params }: { params: Promise<{ id: s
         <p className="text-sm font-medium">Удалить предмет</p>
         <p className="mt-1 text-sm text-muted">Карточка будет удалена без возможности восстановления.</p>
         <input type="hidden" name="id" value={item.id} />
+              <input type="hidden" name="revision" value={item.revision} />
         <div className="mt-3">
           <ConfirmDeleteButton kind="item" objectName={item.name}>
             Удалить предмет

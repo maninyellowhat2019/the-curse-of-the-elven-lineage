@@ -15,12 +15,11 @@ import {
   WORLD_TYPE_LABEL,
   worldParentTypes,
   canEditWorldArticle,
-  loadWorldArticleOptions,
   worldPathFromOptions,
   formatWorldDateTime,
   worldVisibilityFilter,
 } from "@/lib/world";
-import { loadWorldArticleLinks, worldRead } from "@/lib/world-read";
+import { articleContext, loadWorldArticleLinks, worldRead } from "@/lib/world-read";
 import { deleteWorldArticleAction } from "@/lib/actions/world";
 import { WorldLinkPending } from "@/components/world/world-link-pending";
 import { WorldGallery } from "@/components/world/world-gallery";
@@ -123,7 +122,7 @@ export default async function WorldArticlePage({
   const canEdit = canEditWorldArticle(viewer, article);
   const canDelete = canDeleteWorldArticle(viewer, article);
   const [articleOptions,{relations,tags,characters:characterLinks,items:itemLinks,hasChildren}]=await Promise.all([
-    worldRead("article.catalogue",()=>loadWorldArticleOptions(campaignId,viewer)),
+    worldRead("article.context",()=>articleContext(campaignId,viewer,article)),
     loadWorldArticleLinks(campaignId,viewer,id,canDelete)
   ]);
   const outgoing = relations.filter((row) => row.sourceId === id);

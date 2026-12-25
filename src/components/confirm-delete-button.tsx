@@ -6,6 +6,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { CampaignEmblem } from "@/components/folio";
 
 const questions = {
+  publish: "Открыть заметку группе?",
   hero: "Удалить персонажа?",
   item: "Удалить предмет?",
   note: "Удалить заметку?",
@@ -21,6 +22,7 @@ const questions = {
 } as const;
 
 const consequences: Partial<Record<keyof typeof questions, string>> = {
+  publish: "Весь текст заметки станет доступен всем участникам кампании.",
   hero: "Игровой лист и личные записи персонажа восстановить не получится.",
   tag: "Тег исчезнет из всех статей. Сами статьи сохранятся.",
   request: "Запрос и ответ на него будут удалены.",
@@ -58,7 +60,7 @@ export function ConfirmDeleteButton({
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [open]);
 
-  function confirmDeletion() {
+  function confirmAction() {
     if (!dialog.current?.open || pending || disabled || trigger.current?.matches(":disabled")) return;
     dialog.current.close();
     if (onConfirm) onConfirm();
@@ -72,7 +74,7 @@ export function ConfirmDeleteButton({
       className={className ?? "rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300 transition hover:bg-red-500/20"}>
       {pending ? <span className="inline-flex items-center gap-1">
         <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin"/>
-        <span className="sr-only">Удаляем…</span>
+        <span className="sr-only">Сохраняем…</span>
       </span> : children}
     </button>
     {open && createPortal(
@@ -97,8 +99,8 @@ export function ConfirmDeleteButton({
           </div>
           <div className="delete-actions24">
             <button type="button" className="btn24" onClick={() => dialog.current?.close()}>Отмена</button>
-            <button type="button" className="btn24" disabled={pending || disabled} onClick={confirmDeletion}>
-              {remove ? "Убрать" : "Удалить"}
+            <button type="button" className="btn24" disabled={pending || disabled} onClick={confirmAction}>
+              {kind === "publish" ? "Опубликовать" : remove ? "Убрать" : "Удалить"}
             </button>
           </div>
         </div>
