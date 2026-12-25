@@ -8,7 +8,7 @@ import { ChapterLabel, FolioMark } from "@/components/folio";
 import { NoteSeal } from "@/components/folio-journal";
 import type { Metadata } from "next";
 import Link from "@/components/navigation-progress";
-import { Eye, EyeOff, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { and, desc, eq, ilike, or, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { FavoriteButton } from "@/components/note/favorite-button";
@@ -21,7 +21,8 @@ import {
   noteExcerpt,
   visibleNotesFilter,
 } from "@/lib/notes";
-import { deleteNoteAction, toggleNoteVisibilityAction } from "@/lib/actions/notes";
+import { NoteVisibility } from "@/components/note/visibility";
+import { deleteNoteAction } from "@/lib/actions/notes";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 
 export const metadata: Metadata = { title: "Заметки" };
@@ -35,7 +36,7 @@ const actionClass =
 export default async function NotesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ author?: string; q?:string; view?:string;page?:string }>;
+  searchParams: Promise<{ author?: string; q?:string; view?:string;conflict?:string; page?:string }>;
 }) {
   const session = await requireSession();
 
@@ -69,6 +70,7 @@ export default async function NotesPage({
       title: notes.title,
       body: sql<string>`left(trim(regexp_replace(${notes.body},'[[:space:]]+',' ','g')),181)`,
       isPublic: notes.isPublic,
+      revision: notes.revision,
       createdBy: notes.createdBy,
       updatedAt: notes.updatedAt,
       authorName: users.displayName,
@@ -83,6 +85,7 @@ export default async function NotesPage({
 
   return (
     <div className="space-y-6">
+      {params.conflict && <p role="alert" className="err24">Запись изменилась. Удаление отменено. Проверьте актуальную версию.</p>}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <ChapterLabel href="/notes" />
@@ -193,13 +196,7 @@ export default async function NotesPage({
                 <div className="flex-1" />
                 {editable ? (
                   <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
-                    <form action={toggleNoteVisibilityAction}><ActionProgress/>
-                      <input type="hidden" name="id" value={note.id} />
-                      <PendingButton type="submit" className={actionClass}>
-                        {note.isPublic ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                        {note.isPublic ? "Сделать личной" : "Сделать публичной"}
-                      </PendingButton>
-                    </form>
+                    <NoteVisibility id={note.id} title={note.title} isPublic={note.isPublic} revision={note.revision} />
 
                     <Link href={`/notes/${note.id}/edit`} className={actionClass}>
                       <Pencil className="size-3.5" />
@@ -208,6 +205,7 @@ export default async function NotesPage({
 
                     <form action={deleteNoteAction}><ActionProgress/>
                       <input type="hidden" name="id" value={note.id} />
+              <input type="hidden" name="revision" value={note.revision} />
                       <ConfirmDeleteButton
                         kind="note" objectName={note.title}
                         className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-2 text-xs text-danger-ink transition hover:bg-danger/20"

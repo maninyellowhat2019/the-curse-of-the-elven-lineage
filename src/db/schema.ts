@@ -1,3 +1,4 @@
+import {titlePrefix} from "../lib/world-prefix";
 import type { Counter, OpenField } from "../lib/resources";
 import { sql } from "drizzle-orm";
 import {
@@ -38,13 +39,13 @@ export const users = pgTable("users", {
   displayName: text("display_name").notNull(),
   avatarUrl: text("avatar_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const campaigns = pgTable("campaigns", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const memberships = pgTable(
   "memberships",
@@ -59,7 +60,7 @@ export const memberships = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.campaignId] })],
-);
+).enableRLS();
 
 export const sessions = pgTable(
   "sessions",
@@ -73,12 +74,13 @@ export const sessions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("sessions_user_id_idx").on(table.userId)],
-);
+).enableRLS();
 
 /** Shared rate limits across Vercel functions. Keys contain no raw email or IP. */
 export const authRateLimits = pgTable("auth_rate_limits", {
   key: text("key").primaryKey(),
   attempts: integer("attempts").notNull(),
+  clearedThrough: integer("cleared_through").notNull().default(0),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 }, (table) => [index("auth_rate_limits_expires_idx").on(table.expiresAt)]).enableRLS();
 
@@ -162,7 +164,7 @@ export const characters = pgTable(
     index("characters_owner_idx").on(table.ownerId),
     uniqueIndex("characters_active_pc_idx").on(table.campaignId, table.ownerId).where(sql`${table.isActive} and ${table.kind} = 'PC'`),
   ],
-);
+).enableRLS();
 
 export type User = typeof users.$inferSelect;
 export type Campaign = typeof campaigns.$inferSelect;
@@ -198,13 +200,14 @@ export const items = pgTable(
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    revision: integer("revision").notNull().default(0),
   },
   (table) => [
     index("items_campaign_idx").on(table.campaignId),
     index("items_author_idx").on(table.createdBy),
     index("items_owner_character_idx").on(table.ownerCharacterId),
   ],
-);
+).enableRLS();
 
 export type Item = typeof items.$inferSelect;
 
@@ -227,13 +230,14 @@ export const notes = pgTable(
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    revision: integer("revision").notNull().default(0),
   },
   (table) => [
     index("notes_campaign_idx").on(table.campaignId),
     index("notes_author_idx").on(table.createdBy),
     index("notes_campaign_public_idx").on(table.campaignId, table.isPublic),
   ],
-);
+).enableRLS();
 
 export type Note = typeof notes.$inferSelect;
 
@@ -266,7 +270,7 @@ export const meetings = pgTable(
     index("meetings_date_idx").on(table.meetingDate),
     index("meetings_author_idx").on(table.createdBy),
   ],
-);
+).enableRLS();
 
 export type Meeting = typeof meetings.$inferSelect;
 
@@ -313,7 +317,7 @@ export const requests = pgTable(
     index("requests_assignee_idx").on(table.assignedTo),
     index("requests_status_idx").on(table.status),
   ],
-);
+).enableRLS();
 
 export type GameRequest = typeof requests.$inferSelect;
 
@@ -370,6 +374,7 @@ export const worldArticles = pgTable(
   },
   (table) => [
     index("world_articles_campaign_idx").on(table.campaignId),
+    index("world_articles_title_prefix_idx").on(table.campaignId,titlePrefix(table.title)),
     index("world_articles_author_idx").on(table.createdBy),
     index("world_articles_parent_idx").on(table.parentId),
     index("world_articles_race_idx").on(table.raceId),
@@ -377,7 +382,7 @@ export const worldArticles = pgTable(
     check("world_articles_type_check", sql`${table.type} in ('RACE', 'STATE', 'LOCATION', 'DEITY', 'HISTORY', 'CHARACTER', 'BESTIARY')`),
     index("world_articles_visibility_idx").on(table.visibility),
   ],
-);
+).enableRLS();
 
 export type WorldArticle = typeof worldArticles.$inferSelect;
 
@@ -400,7 +405,7 @@ export const worldRelations = pgTable(
     index("world_relations_target_idx").on(table.targetId),
     uniqueIndex("world_relations_pair_idx").on(table.sourceId, table.targetId, table.kind),
   ],
-);
+).enableRLS();
 
 export type WorldRelation = typeof worldRelations.$inferSelect;
 
@@ -419,7 +424,7 @@ export const worldCharacterLinks = pgTable(
     primaryKey({ columns: [table.articleId, table.characterId] }),
     index("world_character_links_character_idx").on(table.characterId),
   ],
-);
+).enableRLS();
 
 /** Ссылки статьи на предметы. */
 export const worldItemLinks = pgTable(
@@ -436,7 +441,7 @@ export const worldItemLinks = pgTable(
     primaryKey({ columns: [table.articleId, table.itemId] }),
     index("world_item_links_item_idx").on(table.itemId),
   ],
-);
+).enableRLS();
 
 /** Справочник тегов мира. Ведёт мастер, выбирают все участники. */
 export const worldTags = pgTable(
@@ -453,7 +458,7 @@ export const worldTags = pgTable(
     index("world_tags_campaign_idx").on(table.campaignId),
     uniqueIndex("world_tags_campaign_name_idx").on(table.campaignId, table.name),
   ],
-);
+).enableRLS();
 
 export type WorldTag = typeof worldTags.$inferSelect;
 
@@ -471,7 +476,7 @@ export const worldArticleTags = pgTable(
     primaryKey({ columns: [table.articleId, table.tagId] }),
     index("world_article_tags_tag_idx").on(table.tagId),
   ],
-);
+).enableRLS();
 
 /** Избранные заметки — личная настройка, не влияет на авторство и видимость. */
 export const noteFavorites = pgTable("note_favorites", {

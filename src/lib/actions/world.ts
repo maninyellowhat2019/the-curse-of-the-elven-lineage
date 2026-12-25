@@ -1,11 +1,14 @@
 "use server";
 
+import { databaseFailure } from "@/lib/safe-error";
+
+import { linkDelta, changesHierarchy } from "@/lib/world-delta";
 import { storeImage } from "@/lib/media-storage.mjs";
 
 import { prepareExplicitReferences } from "@/lib/world-text";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   characters,
@@ -49,8 +52,12 @@ type Fail = { ok: false; error: string };
 type Result<T> = Ok<T> | Fail;
 type WorldTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
-// Serialize world writes within a campaign, so title and hierarchy checks cannot race.
-async function lockWorld(tx: WorldTx, campaignId: string) {
+// Structural changes exclude all other writers. Ordinary edits share this lock and lock only their own row.
+async function lockWorld(tx: WorldTx, campaignId: string, structural = true) {
+  if (!structural) {
+    await tx.execute(sql`select pg_advisory_xact_lock_shared(hashtextextended(${campaignId}, 0))`);
+    return;
+  }
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${campaignId}, 0))`);
 }
 
@@ -83,13 +90,13 @@ async function loadVisibleWorldArticle(db: WorldTx, session: Session, id: string
         worldVisibilityFilter({ userId: session.user.id, role: session.role }),
       ),
     )
-    .limit(1);
+    .limit(1).for("no key update");
 
   return row ?? null;
 }
 
 async function titleTaken(
-  db: WorldTx,
+  db: WorldTx | ReturnType<typeof getDb>,
   campaignId: string,
   viewer: { userId: string; role: "PLAYER" | "DM" },
   title: string,
@@ -498,29 +505,47 @@ async function saveLinks(
   }
 }
 
-/** Preserve relationships the editor cannot see. Never send their IDs to the browser. */
-async function preserveHiddenLinks(tx: WorldTx, session: Session, existing: WorldArticle, prepared: PreparedWorldArticle): Promise<Fail | null> {
-  const viewer = { userId: session.user.id, role: session.role };
-  const campaignId = session.campaign!.id;
-  const relations = await tx.select({ targetId: worldRelations.targetId, kind: worldRelations.kind,
-    visibility: worldArticles.visibility, createdBy: worldArticles.createdBy })
-    .from(worldRelations).innerJoin(worldArticles, eq(worldArticles.id, worldRelations.targetId))
-    .where(and(eq(worldRelations.sourceId, existing.id), eq(worldArticles.campaignId, campaignId)));
-  for (const relation of relations) {
-    if (canReadWorldArticle(viewer, relation)) continue;
-    if (relation.kind === "DEITY" && WORLD_DEITY_LINK_TYPES.has(prepared.type)) prepared.deityIds.push(relation.targetId);
-    else if (relation.kind === "HABITAT" && prepared.type === "BESTIARY") prepared.habitatIds.push(relation.targetId);
-    else if (relation.kind === "RELATED") prepared.relatedIds.push(relation.targetId);
-    else return { ok: false, error: "Нельзя изменить тип статьи: сначала проверьте её связи с другими материалами." };
+// Single snapshot for all four relationship sets. Never serialize hidden targets to a client.
+async function updateLinks(tx: WorldTx, session: Session, article: WorldArticle, next: PreparedWorldArticle) {
+  const id = article.id;
+  const viewer = {userId:session.user.id,role:session.role};
+  const rows = await tx.execute<{kind:string; target:string; hidden:boolean}>(sql`
+    select r.kind, r.target_id as target, not (${worldVisibilityFilter(viewer) ?? sql`true`}) as hidden
+      from world_relations r join ${worldArticles} on ${worldArticles.id} = r.target_id
+      where r.source_id = ${id} and ${worldArticles.campaignId} = ${article.campaignId}
+    union all
+    select 'character', l.character_id, c.is_hidden and c.owner_id <> ${session.user.id}
+      from world_character_links l join characters c on c.id = l.character_id
+      where l.article_id = ${id} and c.campaign_id = ${article.campaignId}
+    union all select 'tag', tag_id, false from world_article_tags where article_id = ${id}
+    union all select 'item', item_id, false from world_item_links where article_id = ${id}
+  `);
+  const previous = (kind:string) => rows.filter(row => row.kind === kind).map(row => row.target);
+  for (const {kind,target,hidden} of rows) {
+    if (!hidden) continue;
+    if (kind === "DEITY" && WORLD_DEITY_LINK_TYPES.has(next.type)) next.deityIds.push(target);
+    else if (kind === "HABITAT" && next.type === "BESTIARY") next.habitatIds.push(target);
+    else if (kind === "RELATED") next.relatedIds.push(target);
+    else if (kind === "character" && WORLD_CHARACTER_LINK_TYPES.has(next.type)) next.characterIds.push(target);
+    else return {ok:false as const,error:"Сначала проверьте связи статьи с другими материалами."};
   }
-  const hiddenCharacters = await tx.select({ id: characters.id }).from(worldCharacterLinks)
-    .innerJoin(characters, eq(characters.id, worldCharacterLinks.characterId))
-    .where(and(eq(worldCharacterLinks.articleId, existing.id), eq(characters.campaignId, campaignId),
-      eq(characters.isHidden, true), ne(characters.ownerId, session.user.id)));
-  if (hiddenCharacters.length && !WORLD_CHARACTER_LINK_TYPES.has(prepared.type)) {
-    return { ok: false, error: "Нельзя изменить тип статьи: сначала проверьте её связи с другими материалами." };
-  }
-  prepared.characterIds.push(...hiddenCharacters.map((row) => row.id));
+
+  const tags = linkDelta(previous("tag"),next.tagIds);
+  const heroes = linkDelta(previous("character"),next.characterIds);
+  const items = linkDelta(previous("item"),next.itemIds);
+  const deity = linkDelta(previous("DEITY"),next.deityIds);
+  const habitat = linkDelta(previous("HABITAT"),next.habitatIds);
+  const related = linkDelta(previous("RELATED"),next.relatedIds);
+  const removeKind = (kind:WorldRelationKind,ids:string[]) => ids.length
+    ? and(eq(worldRelations.kind,kind),inArray(worldRelations.targetId,ids)) : undefined;
+  const removeRelations = or(removeKind("DEITY",deity.remove),removeKind("HABITAT",habitat.remove),
+    removeKind("RELATED",related.remove));
+  if (removeRelations) await tx.delete(worldRelations).where(and(eq(worldRelations.sourceId,id),removeRelations));
+  if (tags.remove.length) await tx.delete(worldArticleTags).where(and(eq(worldArticleTags.articleId,id),inArray(worldArticleTags.tagId,tags.remove)));
+  if (heroes.remove.length) await tx.delete(worldCharacterLinks).where(and(eq(worldCharacterLinks.articleId,id),inArray(worldCharacterLinks.characterId,heroes.remove)));
+  if (items.remove.length) await tx.delete(worldItemLinks).where(and(eq(worldItemLinks.articleId,id),inArray(worldItemLinks.itemId,items.remove)));
+  await saveLinks(tx,id,{...next,tagIds:tags.add,characterIds:heroes.add,itemIds:items.add,
+    deityIds:deity.add,habitatIds:habitat.add,relatedIds:related.add});
   return null;
 }
 
@@ -548,120 +573,136 @@ function articleFields(prepared: PreparedWorldArticle) {
 }
 
 export async function createWorldArticleAction(_prev: WorldActionState, formData: FormData): Promise<WorldActionState> {
-  const session = await requireSession();
-  if (!session.campaign) return { error: "Кампания не найдена." };
-  const campaignId = session.campaign.id;
-  const viewer = { userId: session.user.id, role: session.role };
-  const raw = readPayload(formData);
-  const parsed = parseWorldArticleInput(raw);
-  if (!parsed.ok) return { error: parsed.error };
-  if (!canCreateWorldVisibility(viewer, parsed.value.visibility)) return { error: "Секретную статью может создать только мастер." };
-  try {parsed.value.images=await Promise.all(parsed.value.images.map(image=>storeImage(image,campaignId)));} catch {return {error:"Не удалось сохранить изображения. Повторите попытку."};}
-  const result = await getDb().transaction(async (tx): Promise<Result<string>> => {
-    await lockWorld(tx, campaignId);
-    if (await titleTaken(tx, campaignId, viewer, parsed.value.title)) return { ok: false, error: "Статья с таким названием уже есть." };
-    const prepared = await prepareWorldArticle(tx, session, parsed.value);
-    if (!prepared.ok) return prepared;
-    const refs=prepareExplicitReferences(parsed.value.body,(raw as {inlineLinks?:unknown})?.inlineLinks,{});
-    if(!refs)return {ok:false,error:"Некорректные внутренние ссылки (максимум 60)."};
-    const valid=await validateArticleLinks(tx,session,refs.newTargets,["RACE","STATE","LOCATION","DEITY","HISTORY","CHARACTER","BESTIARY"]);
-    if(!valid.ok)return valid;
-    const [created] = await tx.insert(worldArticles).values({ campaignId, createdBy: session.user.id, ...articleFields(prepared.value),inlineLinks:refs.links })
-      .returning({ id: worldArticles.id });
-    await saveLinks(tx, created.id, prepared.value);
-    return { ok: true, value: created.id };
-  });
-  if (!result.ok) return { error: result.error };
-  revalidatePath("/");
-  revalidatePath("/world");
-  revalidatePath("/world/[id]", "page");
-  revalidatePath("/world/[id]/edit", "page");
-  redirect(`/world/${result.value}`);
+  try {
+    const session = await requireSession();
+    if (!session.campaign) return { error: "Кампания не найдена." };
+    const campaignId = session.campaign.id;
+    const viewer = { userId: session.user.id, role: session.role };
+    const raw = readPayload(formData);
+    const parsed = parseWorldArticleInput(raw);
+    if (!parsed.ok) return { error: parsed.error };
+    if (!canCreateWorldVisibility(viewer, parsed.value.visibility)) return { error: "Секретную статью может создать только мастер." };
+    if (parsed.value.images.length && await titleTaken(getDb(),campaignId,viewer,parsed.value.title))
+      return {error:"Статья с таким названием уже есть."};
+    try {parsed.value.images=await Promise.all(parsed.value.images.map(image=>storeImage(image,campaignId)));} catch {return {error:"Не удалось сохранить изображения. Повторите попытку."};}
+    const result = await getDb().transaction(async (tx): Promise<Result<string>> => {
+      await lockWorld(tx, campaignId);
+      if (await titleTaken(tx, campaignId, viewer, parsed.value.title)) return { ok: false, error: "Статья с таким названием уже есть." };
+      const prepared = await prepareWorldArticle(tx, session, parsed.value);
+      if (!prepared.ok) return prepared;
+      const refs=prepareExplicitReferences(parsed.value.body,(raw as {inlineLinks?:unknown})?.inlineLinks,{});
+      if(!refs)return {ok:false,error:"Некорректные внутренние ссылки (максимум 60)."};
+      const valid=await validateArticleLinks(tx,session,refs.newTargets,["RACE","STATE","LOCATION","DEITY","HISTORY","CHARACTER","BESTIARY"]);
+      if(!valid.ok)return valid;
+      const [created] = await tx.insert(worldArticles).values({ campaignId, createdBy: session.user.id, ...articleFields(prepared.value),inlineLinks:refs.links })
+        .returning({ id: worldArticles.id });
+      await saveLinks(tx, created.id, prepared.value);
+      return { ok: true, value: created.id };
+    });
+    if (!result.ok) return { error: result.error };
+    revalidatePath("/");
+    revalidatePath("/world");
+    revalidatePath("/world/[id]", "page");
+    revalidatePath("/world/[id]/edit", "page");
+    redirect(`/world/${result.value}`);
+  } catch (error) {
+    return databaseFailure("createWorldArticleAction", error);
+  }
 }
 
 export async function updateWorldArticleAction(_prev: WorldActionState, formData: FormData): Promise<WorldActionState> {
-  const session = await requireSession();
-  const id = formData.get("id");
-  if (!session.campaign || !isWorldId(id)) return { error: "Статья не найдена." };
-  const campaignId = session.campaign.id;
-  const viewer = { userId: session.user.id, role: session.role };
-  const raw = readPayload(formData);
-  // Check access and revision before any storage write. Repeat these checks in
-  // the transaction after the upload, so a concurrent edit cannot be overwritten.
-  const [preflight]=await getDb().select({id:worldArticles.id,createdBy:worldArticles.createdBy,visibility:worldArticles.visibility,updatedAt:worldArticles.updatedAt})
-    .from(worldArticles).where(and(eq(worldArticles.id,id),eq(worldArticles.campaignId,campaignId),worldVisibilityFilter(viewer))).limit(1);
-  if(!preflight||!canEditWorldArticle(viewer,preflight)) return {error:"Статья не найдена."};
-  if(formData.get("revision")!==preflight.updatedAt.toISOString()) return {error:"Статья изменилась после открытия формы. Скопируйте свои правки и обновите страницу."};
-  const preliminary=parseWorldArticleInput(raw,true,Array(6).fill(""));
-  if(!preliminary.ok) return {error:preliminary.error};
-  if(preliminary.value.visibility!==preflight.visibility&&(!canChangeWorldVisibility(viewer,preflight)||!canCreateWorldVisibility(viewer,preliminary.value.visibility))) return {error:"Недоступное изменение видимости."};
-  const newImages=[...new Set(preliminary.value.images.filter(Boolean))];
-  const uploaded=new Map<string,string>();
-  try {await Promise.all(newImages.map(async image=>uploaded.set(image,await storeImage(image,campaignId))));}
-  catch {return {error:"Не удалось сохранить изображения. Повторите попытку."};}
-  const result = await getDb().transaction(async (tx): Promise<Result<string>> => {
-    await lockWorld(tx, campaignId);
-    const existing = await loadVisibleWorldArticle(tx, session, id);
-    if (!existing || !canEditWorldArticle(viewer, existing)) return { ok: false, error: "Статья не найдена." };
-    if (formData.get("revision") !== existing.updatedAt.toISOString()) {
-      return { ok: false, error: "Статья изменилась после открытия формы. Скопируйте свои правки и обновите страницу." };
-    }
-    const parsed = parseWorldArticleInput(raw, true, Array.isArray(existing.images) ? existing.images : []);
-    if (!parsed.ok) return parsed;
-    parsed.value.images=parsed.value.images.map(image=>uploaded.get(image)??image);
-    if (parsed.value.visibility !== existing.visibility) {
-      if (!canChangeWorldVisibility(viewer, existing)) return { ok: false, error: "Менять видимость может только автор статьи или мастер." };
-      if (!canCreateWorldVisibility(viewer, parsed.value.visibility)) return { ok: false, error: "Секретной статью может сделать только мастер." };
-    }
-    if (await titleTaken(tx, campaignId, viewer, parsed.value.title, id)) return { ok: false, error: "Статья с таким названием уже есть." };
-    const incomingError = await validateIncomingType(tx, existing, parsed.value.type);
-    if (incomingError) return incomingError;
-    const prepared = await prepareWorldArticle(tx, session, parsed.value, existing);
-    if (!prepared.ok) return prepared;
-    const hiddenError = await preserveHiddenLinks(tx, session, existing, prepared.value);
-    if (hiddenError) return hiddenError;
-    const refs=prepareExplicitReferences(parsed.value.body,(raw as {inlineLinks?:unknown})?.inlineLinks,existing.inlineLinks);
-    if(!refs||refs.newTargets.includes(id))return {ok:false,error:"Некорректные внутренние ссылки (максимум 60, без ссылки на эту статью)."};
-    const valid=await validateArticleLinks(tx,session,refs.newTargets,["RACE","STATE","LOCATION","DEITY","HISTORY","CHARACTER","BESTIARY"],id);
-    if(!valid.ok)return valid;
-    await tx.update(worldArticles).set({ ...articleFields(prepared.value),inlineLinks:refs.links, updatedAt: new Date() })
-      .where(and(eq(worldArticles.id, id), eq(worldArticles.campaignId, campaignId)));
-    await tx.delete(worldRelations).where(eq(worldRelations.sourceId, id));
-    await tx.delete(worldArticleTags).where(eq(worldArticleTags.articleId, id));
-    await tx.delete(worldCharacterLinks).where(eq(worldCharacterLinks.articleId, id));
-    await tx.delete(worldItemLinks).where(eq(worldItemLinks.articleId, id));
-    await saveLinks(tx, id, prepared.value);
-    return { ok: true, value: id };
-  });
-  if (!result.ok) return { error: result.error };
-  revalidatePath("/");
-  revalidatePath("/world");
-  revalidatePath("/world/[id]", "page");
-  revalidatePath("/world/[id]/edit", "page");
-  redirect(`/world/${id}`);
+  try {
+    const session = await requireSession();
+    const id = formData.get("id");
+    if (!session.campaign || !isWorldId(id)) return { error: "Статья не найдена." };
+    const campaignId = session.campaign.id;
+    const viewer = { userId: session.user.id, role: session.role };
+    const raw = readPayload(formData);
+    // Check access and revision before any storage write. Repeat these checks in
+    // the transaction after the upload, so a concurrent edit cannot be overwritten.
+    const [preflight]=await getDb().select({id:worldArticles.id,createdBy:worldArticles.createdBy,visibility:worldArticles.visibility,
+      type:worldArticles.type,title:worldArticles.title,parentId:worldArticles.parentId,raceId:worldArticles.raceId,
+      updatedAt:worldArticles.updatedAt})
+      .from(worldArticles).where(and(eq(worldArticles.id,id),eq(worldArticles.campaignId,campaignId),worldVisibilityFilter(viewer))).limit(1);
+    if(!preflight||!canEditWorldArticle(viewer,preflight)) return {error:"Статья не найдена."};
+    if(formData.get("revision")!==preflight.updatedAt.toISOString()) return {error:"Статья изменилась после открытия формы. Скопируйте свои правки и обновите страницу."};
+    const preliminary=parseWorldArticleInput(raw,true,Array(6).fill(""));
+    if(!preliminary.ok) return {error:preliminary.error};
+    if(preliminary.value.visibility!==preflight.visibility&&(!canChangeWorldVisibility(viewer,preflight)||!canCreateWorldVisibility(viewer,preliminary.value.visibility))) return {error:"Недоступное изменение видимости."};
+    const newImages=[...new Set(preliminary.value.images.filter(Boolean))];
+    if(newImages.length && await titleTaken(getDb(),campaignId,viewer,preliminary.value.title,id))
+      return {error:"Статья с таким названием уже есть."};
+    const structural = changesHierarchy(preflight, preliminary.value);
+    const uploaded=new Map<string,string>();
+    try {await Promise.all(newImages.map(async image=>uploaded.set(image,await storeImage(image,campaignId))));}
+    catch {return {error:"Не удалось сохранить изображения. Повторите попытку."};}
+    const result = await getDb().transaction(async (tx): Promise<Result<string>> => {
+      await lockWorld(tx, campaignId, structural);
+      const existing = await loadVisibleWorldArticle(tx, session, id);
+      if (!existing || !canEditWorldArticle(viewer, existing)) return { ok: false, error: "Статья не найдена." };
+      if (formData.get("revision") !== existing.updatedAt.toISOString() || changesHierarchy(existing, preflight)) {
+        return { ok: false, error: "Статья изменилась после открытия формы. Скопируйте свои правки и обновите страницу." };
+      }
+      const parsed = parseWorldArticleInput(raw, true, Array.isArray(existing.images) ? existing.images : []);
+      if (!parsed.ok) return parsed;
+      parsed.value.images=parsed.value.images.map(image=>uploaded.get(image)??image);
+      if (parsed.value.visibility !== existing.visibility) {
+        if (!canChangeWorldVisibility(viewer, existing)) return { ok: false, error: "Менять видимость может только автор статьи или мастер." };
+        if (!canCreateWorldVisibility(viewer, parsed.value.visibility)) return { ok: false, error: "Секретной статью может сделать только мастер." };
+      }
+      if (structural && await titleTaken(tx, campaignId, viewer, parsed.value.title, id)) return { ok: false, error: "Статья с таким названием уже есть." };
+      const incomingError = await validateIncomingType(tx, existing, parsed.value.type);
+      if (incomingError) return incomingError;
+      const prepared = await prepareWorldArticle(tx, session, parsed.value, existing);
+      if (!prepared.ok) return prepared;
+      const refs=prepareExplicitReferences(parsed.value.body,(raw as {inlineLinks?:unknown})?.inlineLinks,existing.inlineLinks);
+      if(!refs||refs.newTargets.includes(id))return {ok:false,error:"Некорректные внутренние ссылки (максимум 60, без ссылки на эту статью)."};
+      const valid=await validateArticleLinks(tx,session,refs.newTargets,["RACE","STATE","LOCATION","DEITY","HISTORY","CHARACTER","BESTIARY"],id);
+      if(!valid.ok)return valid;
+      const problem = await updateLinks(tx,session,existing,prepared.value);
+      if (problem) return problem;
+      // The row is locked and checked above. Keep the token monotonic even for two writes in one millisecond.
+      await tx.update(worldArticles).set({ ...articleFields(prepared.value),inlineLinks:refs.links,
+        updatedAt: sql`greatest(clock_timestamp(), ${worldArticles.updatedAt} + interval '1 millisecond')` })
+        .where(and(eq(worldArticles.id, id), eq(worldArticles.campaignId, campaignId)));
+      return { ok: true, value: id };
+    });
+    if (!result.ok) return { error: result.error };
+    revalidatePath("/");
+    revalidatePath("/world");
+    revalidatePath("/world/[id]", "page");
+    revalidatePath("/world/[id]/edit", "page");
+    redirect(`/world/${id}`);
+  } catch (error) {
+    return databaseFailure("updateWorldArticleAction", error);
+  }
 }
 
 export async function deleteWorldArticleAction(formData: FormData): Promise<void> {
-  const session = await requireSession();
-  const id = formData.get("id");
-  if (!session.campaign || !isWorldId(id)) redirect("/world");
-  const campaignId = session.campaign.id;
-  const result = await getDb().transaction(async (tx) => {
-    await lockWorld(tx, campaignId);
-    const existing = await loadVisibleWorldArticle(tx, session, id);
-    if (!existing) return "missing";
-    if (!canDeleteWorldArticle({ userId: session.user.id, role: session.role }, existing)) return "forbidden";
-    const [child] = await tx.select({ id: worldArticles.id }).from(worldArticles)
-      .where(and(eq(worldArticles.parentId, id), eq(worldArticles.campaignId, campaignId))).limit(1);
-    if (child) return "children";
-    await tx.delete(worldArticles).where(and(eq(worldArticles.id, id), eq(worldArticles.campaignId, campaignId)));
-    return "deleted";
-  });
-  if (result === "children") redirect(`/world/${id}?error=children`);
-  if (result === "forbidden") redirect(`/world/${id}`);
-  revalidatePath("/");
-  revalidatePath("/world");
-  revalidatePath("/world/[id]", "page");
-  revalidatePath("/world/[id]/edit", "page");
-  redirect("/world");
+  try {
+    const session = await requireSession();
+    const id = formData.get("id");
+    if (!session.campaign || !isWorldId(id)) redirect("/world");
+    const campaignId = session.campaign.id;
+    const result = await getDb().transaction(async (tx) => {
+      await lockWorld(tx, campaignId);
+      const existing = await loadVisibleWorldArticle(tx, session, id);
+      if (!existing) return "missing";
+      if (!canDeleteWorldArticle({ userId: session.user.id, role: session.role }, existing)) return "forbidden";
+      const [child] = await tx.select({ id: worldArticles.id }).from(worldArticles)
+        .where(and(eq(worldArticles.parentId, id), eq(worldArticles.campaignId, campaignId))).limit(1);
+      if (child) return "children";
+      await tx.delete(worldArticles).where(and(eq(worldArticles.id, id), eq(worldArticles.campaignId, campaignId)));
+      return "deleted";
+    });
+    if (result === "children") redirect(`/world/${id}?error=children`);
+    if (result === "forbidden") redirect(`/world/${id}`);
+    revalidatePath("/");
+    revalidatePath("/world");
+    revalidatePath("/world/[id]", "page");
+    revalidatePath("/world/[id]/edit", "page");
+    redirect("/world");
+  } catch (error) {
+    throw new Error(databaseFailure("deleteWorldArticleAction", error).error);
+  }
 }

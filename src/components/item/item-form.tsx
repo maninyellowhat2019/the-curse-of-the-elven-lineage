@@ -7,7 +7,7 @@ import { useActionState, useState, type ChangeEvent, type ReactNode } from "reac
 import Link from "@/components/navigation-progress";
 import { Camera, ImagePlus, X } from "lucide-react";
 import { createItemAction, updateItemAction, type ItemActionState } from "@/lib/actions/items";
-import { emptyItemInput, type ItemInput } from "@/lib/item-input";
+import { NAME_LIMIT, TEXT_LIMIT, emptyItemInput, type ItemInput } from "@/lib/item-input";
 import { COINS, ITEM_KINDS, ITEM_RARITIES, type CoinKey, type ItemKind, type ItemRarity } from "@/lib/dnd";
 import { imageFileToDataUrl } from "@/lib/image";
 import { CharacterPicker, type CharacterOption } from "@/components/item/character-picker";
@@ -40,14 +40,17 @@ function Field({ label, children, className }: { label: string; children: ReactN
 export function ItemForm({
   initial,
   mode,
+  revision,
   itemId,
   characterOptions,
 }: {
   initial: ItemInput;
   mode: "create" | "edit";
+  revision?: number;
   itemId?: string;
   characterOptions: CharacterOption[];
 }) {
+  const [baseRevision] = useState(revision);
   const [value, setValue] = useState<ItemInput>(initial ?? emptyItemInput());
   const [imageError, setImageError] = useState<string | null>(null);
   const [state, formAction, pending] = useActionState<ItemActionState, FormData>(
@@ -83,6 +86,7 @@ export function ItemForm({
 
   return (
     <form action={formAction} noValidate className="space-y-4"><ActionProgress/>
+      <input type="hidden" name="revision" value={baseRevision ?? ""} />
       <input type="hidden" name="payload" value={JSON.stringify({...value,portraitUrl:mode==="edit"&&value.portraitUrl===initial.portraitUrl?"":value.portraitUrl,preservePortrait:mode==="edit"&&value.portraitUrl===initial.portraitUrl,ownerCharacterId:value.ownerCharacterId==="__KEEP__"?"":value.ownerCharacterId,preserveOwner:value.ownerCharacterId==="__KEEP__"})} />
       {itemId ? <input type="hidden" name="id" value={itemId} /> : null}
 
@@ -130,7 +134,7 @@ export function ItemForm({
               <input
                 type="text"
                 value={value.name}
-                maxLength={80}
+                maxLength={NAME_LIMIT}
                 placeholder="Например, Эликсир ночного зрения"
                 onChange={(event) => update("name", event.target.value)}
                 className={inputClass}
@@ -226,7 +230,7 @@ export function ItemForm({
           <textarea
             value={value.properties}
             rows={4}
-            maxLength={5000}
+            maxLength={TEXT_LIMIT}
             placeholder="Что делает предмет, как настраивается, ограничения"
             onChange={(event) => update("properties", event.target.value)}
             className={`${inputClass} resize-y leading-relaxed`}
@@ -237,7 +241,7 @@ export function ItemForm({
           <textarea
             value={value.description}
             rows={5}
-            maxLength={5000}
+            maxLength={TEXT_LIMIT}
             placeholder="Внешний вид, история, где найден"
             onChange={(event) => update("description", event.target.value)}
             className={`${inputClass} resize-y leading-relaxed`}

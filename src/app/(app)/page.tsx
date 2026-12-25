@@ -16,7 +16,7 @@ export default async function Dashboard({searchParams}:{searchParams:Promise<{sa
     <h1 className="title24 hidden lg:block">Моя игра</h1>
     <Receipt id={(await searchParams).saved} filtered/>
     <div className="dash24">
-      {pc?.active&&!pc.draftStep?<PlayPanel key={pc.id} initial={{...pc,portraitUrl:characterThumb(pc.id,pc.portrait)}}/>:
+      {pc?.active&&!pc.draftStep?<PlayPanel key={pc.id} mode="dashboard" character={{...pc,portraitUrl:characterThumb(pc.id,pc.portrait)}}/>:
         <section className="paper24 pad24 space-y-4 hero24">
           <h2>{pc?"Выберите основного героя":"Добро пожаловать, искатель приключений"}</h2>
           <p>{pc?"Завершите создание героя и отметьте его основным в разделе «Мои герои».":"Здесь появятся показатели вашего героя и его игровые ресурсы."}</p>

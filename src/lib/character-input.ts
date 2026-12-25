@@ -65,7 +65,10 @@ export type CharacterInput = {
 export const MAX_PC_PER_PLAYER = 5;
 export const MAX_PORTRAIT_LENGTH = 900_000;
 
-const TEXT_LIMIT = 20_000;
+export const MAX_SPELLS = 200;
+export const MAX_ATTACKS = 50;
+export const SPELL_DESCRIPTION_LIMIT = 4000;
+export const TEXT_LIMIT = 20_000;
 const SHORT_LIMIT = 120;
 const NAME_LIMIT = 80;
 
@@ -136,6 +139,34 @@ export function parseCharacterInput(raw: unknown): ParseResult {
   }
 
   const source = raw as Record<string, unknown>;
+  for (const [field, limit] of Object.entries({
+    name:NAME_LIMIT, publicName:NAME_LIMIT, age:40, race:60, charClass:60, subclass:60, background:80,
+    alignment:60, hitDice:20, bio:TEXT_LIMIT, publicBio:TEXT_LIMIT, features:TEXT_LIMIT,
+    traits:TEXT_LIMIT, equipment:TEXT_LIMIT, notes:TEXT_LIMIT, backstory:TEXT_LIMIT, appearance:TEXT_LIMIT,
+  })) {
+    const value = source[field];
+    if (typeof value === "string" && value.length > limit)
+      return {ok:false, error:"Слишком длинное поле. Максимум символов — " + limit};
+  }
+  for (const [key,label,limit,lengths] of [
+    ["attacks","Атаки",MAX_ATTACKS,{name:NAME_LIMIT,bonus:20,damage:80,notes:300}],
+    ["spells","Заклинания",MAX_SPELLS,{name:NAME_LIMIT,school:40,castingTime:40,range:40,components:40,duration:60,description:SPELL_DESCRIPTION_LIMIT}],
+  ] as const) {
+    const list = source[key];
+    if (list === undefined) continue;
+    if (!Array.isArray(list) || list.length > limit) return {ok:false,error:label+" — максимум "+limit+" записей."};
+    for (const [index,row] of list.entries()) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) return {ok:false,error:label+" — проверьте запись "+(index+1)};
+      for (const [field,max] of Object.entries(lengths)) {
+        const value = row[field];
+        if (value !== undefined && (typeof value !== "string" || value.length > max))
+          return {ok:false,error:label+" · запись "+(index+1)+". Допустимая длина поля — "+max+" символов."};
+      }
+    }
+  }
+  if (Array.isArray(source.conditions) && (source.conditions.length > 30 ||
+      source.conditions.some(value => typeof value !== "string" || value.length > 80)))
+    return {ok:false,error:"Допустимо до 30 состояний по 80 символов."};
   const name = asString(source.name, NAME_LIMIT).trim();
 
   if (!name) {
@@ -170,7 +201,7 @@ export function parseCharacterInput(raw: unknown): ParseResult {
   }
 
   const attacks: Attack[] = Array.isArray(source.attacks)
-    ? source.attacks.slice(0, 50).map((entry) => {
+    ? source.attacks.map((entry) => {
         const item = (entry ?? {}) as Record<string, unknown>;
 
         return {
@@ -189,7 +220,7 @@ export function parseCharacterInput(raw: unknown): ParseResult {
   if(Array.isArray(source.spells)&&source.spells.some(item=>!validOptional(item?.manaCost,0,9999)))
     return {ok:false,error:"Стоимость заклинания должна быть целым числом от 0 до 9999."};
   const spells: Spell[] = Array.isArray(source.spells)
-    ? source.spells.slice(0, 200).map((entry) => {
+    ? source.spells.map((entry) => {
         const item = (entry ?? {}) as Record<string, unknown>;
 
         return {
@@ -201,7 +232,7 @@ export function parseCharacterInput(raw: unknown): ParseResult {
           range: asString(item.range, 40),
           components: asString(item.components, 40),
           duration: asString(item.duration, 60),
-          description: asString(item.description, 4000),
+          description: asString(item.description, SPELL_DESCRIPTION_LIMIT),
         };
       })
     : [];
@@ -271,9 +302,7 @@ export function parseCharacterInput(raw: unknown): ParseResult {
       conditions: Array.isArray(source.conditions)
         ? source.conditions
             .filter((entry): entry is string => typeof entry === "string")
-            .map((entry) => entry.slice(0, 80))
             .filter(Boolean)
-            .slice(0, 30)
         : [],
       spellAbility: [...ABILITY_KEYS, "none"].includes(source.spellAbility as string)
         ? (source.spellAbility as AbilityKey | "none")

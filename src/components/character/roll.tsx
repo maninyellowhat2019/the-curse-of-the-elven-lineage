@@ -1,15 +1,15 @@
 "use client";
 import {useState} from "react";
-import type {Character} from "@/db/schema";
+import type {OwnerSheet} from "@/lib/sheet";
 import {ABILITIES, SKILLS, abilityModifier, proficiencyBonus, saveModifier, skillModifier} from "@/lib/dnd";
 const btn="min-h-11 rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm hover:border-accent/60 disabled:opacity-50";
 const field="min-h-11 min-w-0 rounded-xl border border-line bg-panel-2 px-3 py-2 text-base";
-export function Roll({c}:{c:Character}){
+export function Roll({c: character}:{c:OwnerSheet}){
   const [roll,setRoll]=useState("");
   const [check,setCheck]=useState("a:str");
   const [mode,setMode]=useState("normal");
-  const prof=proficiencyBonus(c.level);
-  const options=[...ABILITIES.map(a=>({id:"a:"+a.key,label:a.label,mod:abilityModifier(c.abilities[a.key])})),...ABILITIES.map(a=>({id:"s:"+a.key,label:"Спасбросок: "+a.label,mod:saveModifier(c.abilities,c.saveProfs,a.key,prof)})),...SKILLS.map(s=>({id:"k:"+s.key,label:s.label,mod:skillModifier(c.abilities,c.skillProfs,s.key,prof)})),{id:"death",label:"Спасбросок от смерти (без модификатора)",mod:0}];
+  const prof=proficiencyBonus(character.level);
+  const options=[...ABILITIES.map(a=>({id:"a:"+a.key,label:a.label,mod:abilityModifier(character.abilities[a.key])})),...ABILITIES.map(a=>({id:"s:"+a.key,label:"Спасбросок: "+a.label,mod:saveModifier(character.abilities,character.saveProfs,a.key,prof)})),...SKILLS.map(s=>({id:"k:"+s.key,label:s.label,mod:skillModifier(character.abilities,character.skillProfs,s.key,prof)})),{id:"death",label:"Спасбросок от смерти (без модификатора)",mod:0}];
   function throwDice(){
     const a=1+Math.floor(Math.random()*20), b=1+Math.floor(Math.random()*20);
     const chosen=mode==="adv"?Math.max(a,b):mode==="dis"?Math.min(a,b):a;

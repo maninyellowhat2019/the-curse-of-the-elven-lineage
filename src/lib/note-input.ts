@@ -30,6 +30,9 @@ export function parseNoteInput(raw: unknown): ParseResult {
   }
 
   const source = raw as Record<string, unknown>;
+  if ((typeof source.title === "string" && source.title.length > NOTE_TITLE_LIMIT) ||
+      (typeof source.body === "string" && source.body.length > NOTE_BODY_LIMIT))
+    return {ok:false,error:"Заголовок или текст заметки превышает допустимую длину."};
   const title = asString(source.title, NOTE_TITLE_LIMIT).trim();
 
   if (!title) {

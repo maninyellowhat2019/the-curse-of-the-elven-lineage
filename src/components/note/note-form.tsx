@@ -26,13 +26,16 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 export function NoteForm({
   initial,
   mode,
+  revision,
   noteId,
 }: {
   initial: NoteInput;
   mode: "create" | "edit";
+  revision?: number;
   noteId?: string;
 }) {
   const editor=useRef<HTMLTextAreaElement>(null);
+  const [baseRevision] = useState(revision);
   const [value, setValue] = useState<NoteInput>(initial);
   const [state, formAction, pending] = useActionState<NoteActionState, FormData>(
     mode === "edit" ? updateNoteAction : createNoteAction,
@@ -55,6 +58,7 @@ export function NoteForm({
       {value.isPublic&&!initial.isPublic&&<label className="paper24 pad24 flex items-center gap-2">
         <input type="checkbox" name="publish" value="yes"/>Подтверждаю публикацию заметки для всей группы
       </label>}
+      <input type="hidden" name="revision" value={baseRevision ?? ""} />
       <input type="hidden" name="payload" value={JSON.stringify(value)} />
       {noteId ? <input type="hidden" name="id" value={noteId} /> : null}
 

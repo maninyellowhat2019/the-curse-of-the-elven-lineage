@@ -14,7 +14,10 @@ export function applyChange<C extends Partial<Character>>(hero:C,change:Change):
   const result={...hero,...change.fields};
   const item=change.entry;
   if(item){
-    const rows=[...(hero[item.list]??[])];
+    const entries = hero[item.list];
+    if (!entries || item.index < 0 || item.index > entries.length ||
+        (item.value === null && item.index === entries.length)) throw new Error("Не удалось обновить список листа.");
+    const rows=[...entries];
     if(item.value===null)rows.splice(item.index,1);
     else rows[item.index]=item.value;
     Object.assign(result,{[item.list]:rows});
@@ -31,6 +34,13 @@ export const sharedKeys=[
 ] as const;
 export const magicKeys=["spellAbility","spellDcOverride","spellAttackOverride","spells","mana","manaMax","concentration"] as const;
 export type Shared=Pick<Character,typeof sharedKeys[number]|typeof magicKeys[number]>;
+export const ownerKeys = [
+  "id", "revision", "draftStep", "name", "race", "charClass", "age", "publicName", "publicBio",
+  "bio", "isHidden", "shareSheet", "subclass", "background", "alignment", "experience",
+  "appearance", "backstory", "notes", "portraitUrl"
+] as const;
+export type OwnerSheet = Shared & Pick<Character, typeof ownerKeys[number]>;
+
 export function pick<T,K extends keyof T>(source:T,keys:readonly K[]):Pick<T,K>{
   return Object.fromEntries(keys.map(k=>[k,source[k]])) as Pick<T,K>;
 }

@@ -1,10 +1,13 @@
 "use server";
 
+import { databaseFailure } from "@/lib/safe-error";
+
 import { storeImage } from "@/lib/media-storage.mjs";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq, getTableColumns, sql } from "drizzle-orm";
+import { isWorldId } from "@/lib/world-meta";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { characters, items } from "@/db/schema";
 import { canEditItem } from "@/lib/items";
@@ -61,103 +64,128 @@ export async function createItemAction(
   _prev: ItemActionState,
   formData: FormData,
 ): Promise<ItemActionState> {
-  const session = await requireSession();
+  try {
+    const session = await requireSession();
 
-  if (!session.campaign) {
-    return { error: "Кампания не найдена." };
+    if (!session.campaign) {
+      return { error: "Кампания не найдена." };
+    }
+
+    const parsed = parseItemInput(readPayload(formData));
+
+    if (!parsed.ok) {
+      return { error: parsed.error };
+    }
+
+    const ownerProblem = await ownerError(session, parsed.value.ownerCharacterId);
+
+    if (ownerProblem) {
+      return { error: ownerProblem };
+    }
+
+    try { parsed.value.portraitUrl=await storeImage(parsed.value.portraitUrl,session.campaign.id); } catch { return {error:"Не удалось сохранить изображение. Повторите попытку."}; }
+    const [created] = await getDb()
+      .insert(items)
+      .values({
+        campaignId: session.campaign.id,
+        createdBy: session.user.id,
+        ...parsed.value,
+        ownerCharacterId: parsed.value.ownerCharacterId || null,
+      })
+      .returning({ id: items.id });
+
+    revalidatePath("/items");
+    redirect(`/items/${created.id}`);
+  } catch (error) {
+    return databaseFailure("createItemAction", error);
   }
-
-  const parsed = parseItemInput(readPayload(formData));
-
-  if (!parsed.ok) {
-    return { error: parsed.error };
-  }
-
-  const ownerProblem = await ownerError(session, parsed.value.ownerCharacterId);
-
-  if (ownerProblem) {
-    return { error: ownerProblem };
-  }
-
-  try { parsed.value.portraitUrl=await storeImage(parsed.value.portraitUrl,session.campaign.id); } catch { return {error:"Не удалось сохранить изображение. Повторите попытку."}; }
-  const [created] = await getDb()
-    .insert(items)
-    .values({
-      campaignId: session.campaign.id,
-      createdBy: session.user.id,
-      ...parsed.value,
-      ownerCharacterId: parsed.value.ownerCharacterId || null,
-    })
-    .returning({ id: items.id });
-
-  revalidatePath("/items");
-  redirect(`/items/${created.id}`);
 }
 
 export async function updateItemAction(
   _prev: ItemActionState,
   formData: FormData,
 ): Promise<ItemActionState> {
-  const session = await requireSession();
-  const id = String(formData.get("id") ?? "");
-  const raw=readPayload(formData);
-  const parsed = parseItemInput(raw);
+  try {
+    const session = await requireSession();
+    const id = String(formData.get("id") ?? "");
+    const raw=readPayload(formData);
+    const parsed = parseItemInput(raw);
 
-  if (!parsed.ok) {
-    return { error: parsed.error };
+    if (!parsed.ok) {
+      return { error: parsed.error };
+    }
+
+    const db = getDb();
+    const [existing] = session.campaign && isWorldId(id) ? await db.select({
+      campaignId:items.campaignId, createdBy:items.createdBy, revision:items.revision
+    }).from(items).where(and(eq(items.id,id),eq(items.campaignId,session.campaign.id))).limit(1) : [];
+
+    if (!existing || !session.campaign || existing.campaignId !== session.campaign.id) {
+      return { error: "Предмет не найден." };
+    }
+
+    if (!canEditItem({ userId: session.user.id, role: session.role }, existing)) {
+      return { error: "Нет прав на редактирование этого предмета." };
+    }
+
+    const conflict = {error:"Предмет изменился. Скопируйте свои правки и обновите страницу."};
+    if (String(existing.revision) !== formData.get("revision")) return conflict;
+    const keepOwner=(raw as {preserveOwner?:unknown})?.preserveOwner===true&&!parsed.value.ownerCharacterId;
+    const ownerProblem = keepOwner ? null : await ownerError(session, parsed.value.ownerCharacterId);
+
+    if (ownerProblem) {
+      return { error: ownerProblem };
+    }
+
+    const keepPortrait=(raw as {preservePortrait?:unknown})?.preservePortrait===true&&!parsed.value.portraitUrl;
+    if (!keepPortrait) {try { parsed.value.portraitUrl=await storeImage(parsed.value.portraitUrl,session.campaign.id); } catch {return {error:"Не удалось сохранить изображение. Повторите попытку."};}}
+    const [saved] = await db
+      .update(items)
+      .set({
+        ...parsed.value,
+        portraitUrl:keepPortrait?undefined:parsed.value.portraitUrl,
+        ownerCharacterId: keepOwner?undefined:parsed.value.ownerCharacterId || null,
+        revision: existing.revision+1,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(items.id,id), eq(items.campaignId,existing.campaignId),
+        eq(items.createdBy,existing.createdBy), eq(items.revision,existing.revision)))
+      .returning({id:items.id});
+    if (!saved) return conflict;
+
+    revalidatePath("/items");
+    revalidatePath(`/items/${id}`);
+    redirect(`/items/${id}`);
+  } catch (error) {
+    return databaseFailure("updateItemAction", error);
   }
-
-  const db = getDb();
-  const [existing] = await db.select({...getTableColumns(items),portraitUrl:sql<string>`''`}).from(items).where(eq(items.id, id)).limit(1);
-
-  if (!existing || !session.campaign || existing.campaignId !== session.campaign.id) {
-    return { error: "Предмет не найден." };
-  }
-
-  if (!canEditItem({ userId: session.user.id, role: session.role }, existing)) {
-    return { error: "Нет прав на редактирование этого предмета." };
-  }
-
-  const keepOwner=(raw as {preserveOwner?:unknown})?.preserveOwner===true&&!parsed.value.ownerCharacterId;
-  const ownerProblem = keepOwner ? null : await ownerError(session, parsed.value.ownerCharacterId);
-
-  if (ownerProblem) {
-    return { error: ownerProblem };
-  }
-
-  const keepPortrait=(raw as {preservePortrait?:unknown})?.preservePortrait===true&&!parsed.value.portraitUrl;
-  if (!keepPortrait) {try { parsed.value.portraitUrl=await storeImage(parsed.value.portraitUrl,session.campaign.id); } catch {return {error:"Не удалось сохранить изображение. Повторите попытку."};}}
-  await db
-    .update(items)
-    .set({
-      ...parsed.value,
-      portraitUrl:keepPortrait?undefined:parsed.value.portraitUrl,
-      ownerCharacterId: keepOwner?existing.ownerCharacterId:parsed.value.ownerCharacterId || null,
-      updatedAt: new Date(),
-    })
-    .where(eq(items.id, id));
-
-  revalidatePath("/items");
-  revalidatePath(`/items/${id}`);
-  redirect(`/items/${id}`);
 }
 
 export async function deleteItemAction(formData: FormData): Promise<void> {
-  const session = await requireSession();
-  const id = String(formData.get("id") ?? "");
-  const db = getDb();
-  const [existing] = await db.select({...getTableColumns(items),portraitUrl:sql<string>`''`}).from(items).where(eq(items.id, id)).limit(1);
+  try {
+    const session = await requireSession();
+    const id = String(formData.get("id") ?? "");
+    const db = getDb();
+    const [existing] = session.campaign && isWorldId(id) ? await db.select({
+      campaignId:items.campaignId, createdBy:items.createdBy, revision:items.revision
+    }).from(items).where(and(eq(items.id,id),eq(items.campaignId,session.campaign.id))).limit(1) : [];
 
-  if (
-    existing &&
-    session.campaign &&
-    existing.campaignId === session.campaign.id &&
-    canEditItem({ userId: session.user.id, role: session.role }, existing)
-  ) {
-    await db.delete(items).where(eq(items.id, id));
-    revalidatePath("/items");
-    redirect("/items");
+    if (
+      existing &&
+      session.campaign &&
+      existing.campaignId === session.campaign.id &&
+      canEditItem({ userId: session.user.id, role: session.role }, existing)
+    ) {
+      if (String(existing.revision) !== formData.get("revision")) redirect("/items?conflict=1");
+      const [deleted] = await db.delete(items).where(and(eq(items.id,id),eq(items.campaignId,existing.campaignId),
+        eq(items.createdBy,existing.createdBy),eq(items.revision,existing.revision))).returning({id:items.id});
+      if (!deleted) redirect("/items?conflict=1");
+      revalidatePath("/items");
+      redirect("/items");
+    }
+
+    redirect(`/items/${id}`);
+  } catch (error) {
+    throw new Error(databaseFailure("deleteItemAction", error).error);
   }
-
-  redirect(`/items/${id}`);
 }

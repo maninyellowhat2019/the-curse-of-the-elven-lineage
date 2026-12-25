@@ -34,7 +34,6 @@ export default async function NewCharacterPage({
 
       <CharacterForm
         initial={emptyCharacterInput(initialKind)}
-        mode="create"
         canChooseKind={canCreateNpc}
       />
     </div>
